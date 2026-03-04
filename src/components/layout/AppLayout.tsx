@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Briefcase, Home, LogOut, PieChart, Receipt, Wallet } from 'lucide-react';
+import { Briefcase, Home, LogOut, PieChart, Receipt, Wallet, Cog } from 'lucide-react';
 
 import {
   Sidebar,
@@ -28,6 +28,7 @@ const navItems = [
   { href: '/gigs', icon: Briefcase, label: 'Cash Flow & Gigs' },
   { href: '/expenses', icon: Receipt, label: 'Expenses' },
   { href: '/reports', icon: PieChart, label: 'Reports' },
+  { href: '/settings', icon: Cog, label: 'Settings' },
 ];
 
 export function AppLayout({ children }: { children: React.ReactNode }) {

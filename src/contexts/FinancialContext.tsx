@@ -4,47 +4,8 @@ import React, { createContext, useContext, useState, useEffect, ReactNode, useMe
 import { collection, onSnapshot, Timestamp, Unsubscribe, DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuthContext } from './AuthContext';
+import { sanitizeAmount, sanitizeDate, sanitizeString, sanitizeTier } from '@/lib/sanitizers';
 import type { Expense, Income, Gig, ExpenseTier } from '@/types';
-
-const sanitizeAmount = (amount: any): number => {
-  const num = Number(amount);
-  if (isNaN(num) || !isFinite(num)) {
-    return 0;
-  }
-  return num;
-};
-
-const sanitizeDate = (date: any): string => {
-  if (date instanceof Timestamp) {
-    return date.toDate().toISOString();
-  }
-  if (date instanceof Date) {
-    return date.toISOString();
-  }
-  if (typeof date === 'string' && !isNaN(Date.parse(date))) {
-    return new Date(date).toISOString();
-  }
-  if (typeof date === 'number') {
-    return new Date(date).toISOString();
-  }
-  return new Date().toISOString();
-};
-
-const sanitizeString = (value: any): string => {
-  if (typeof value === 'string') {
-    return value.trim();
-  }
-  return '';
-};
-
-const expenseTiers: ExpenseTier[] = ['Tier 1 (Fixed)', 'Tier 2 (Discretionary)', 'Tier 3 (Investment/One-time)'];
-
-const sanitizeTier = (tier: any): ExpenseTier => {
-    if (typeof tier === 'string' && expenseTiers.includes(tier as ExpenseTier)) {
-        return tier as ExpenseTier;
-    }
-    return 'Tier 2 (Discretionary)';
-};
 
 const toExpense = (doc: QueryDocumentSnapshot<DocumentData>): Expense => {
   const data = doc.data();
@@ -79,7 +40,7 @@ const toGig = (doc: QueryDocumentSnapshot<DocumentData>): Gig => {
     description: sanitizeString(data.description),
     dueDate: sanitizeDate(data.dueDate),
     totalFee: sanitizeAmount(data.totalFee),
-    status: sanitizeString(data.status) as 'pending' | 'in-progress' | 'completed' | 'paid',
+    status: sanitizeString(data.status) as 'pending' | 'in-progress' | 'completed' | 'paid' | 'partial',
   };
 };
 
