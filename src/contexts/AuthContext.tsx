@@ -1,14 +1,16 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback } from 'react';
-import { onAuthStateChanged, getRedirectResult, signInWithRedirect, GoogleAuthProvider, signOut as firebaseSignOut, User } from 'firebase/auth';
+import { onAuthStateChanged, getRedirectResult, signInWithRedirect, GoogleAuthProvider, signOut as firebaseSignOut, User, signInAnonymously } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
 import { FullScreenLoader } from '@/components/shared/FullScreenLoader';
 
 interface AuthContextType {
   user: User | null;
   isLoading: boolean;
+  isSigningIn: boolean;
   signInWithGoogle: () => Promise<void>;
+  signInAnonymously: () => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -17,6 +19,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isSigningIn, setIsSigningIn] = useState(false);
 
   const loadingStates = React.useRef({
     redirect: true,
@@ -57,9 +60,26 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const signInWithGoogle = async () => {
     if (!auth) return;
+    setIsSigningIn(true);
     const provider = new GoogleAuthProvider();
-    await signInWithRedirect(auth, provider);
+    try {
+        await signInWithRedirect(auth, provider);
+    } catch (error) {
+        console.error("Google sign in failed", error);
+        setIsSigningIn(false);
+    }
   };
+
+  const signInAnonymouslyHandler = async () => {
+    if(!auth) return;
+    setIsSigningIn(true);
+    try {
+        await signInAnonymously(auth);
+    } catch(error) {
+        console.error("Anonymous sign in failed", error);
+        setIsSigningIn(false);
+    }
+  }
 
   const signOut = async () => {
     if (!auth) return;
@@ -67,7 +87,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     setUser(null);
   };
 
-  const value = { user, isLoading, signInWithGoogle, signOut };
+  const value = { user, isLoading, isSigningIn, signInWithGoogle, signInAnonymously: signInAnonymouslyHandler, signOut };
 
   if (isLoading) {
     return <FullScreenLoader />;
@@ -87,5 +107,3 @@ export const useAuthContext = () => {
   }
   return context;
 };
-
-    
