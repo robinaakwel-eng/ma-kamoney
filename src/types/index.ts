@@ -10,6 +10,8 @@ export type Expense = {
   date: string; // ISO 8601 string
   description?: string;
   tier: ExpenseTier;
+  createdAt?: string; // ISO 8601 string
+  updatedAt?: string; // ISO 8601 string
 };
 
 export type Income = {
@@ -18,6 +20,10 @@ export type Income = {
   amount: number;
   source: string;
   date: string; // ISO 8601 string
+  type?: 'Gig Payout' | 'Salary' | 'Gift' | 'Other';
+  notes?: string;
+  createdAt?: string; // ISO 8601 string
+  updatedAt?: string; // ISO 8601 string
 };
 
 export type Gig = {
@@ -27,10 +33,12 @@ export type Gig = {
   description: string;
   dueDate: string; // ISO 8601 string
   totalFee: number;
-  status: 'pending' | 'in-progress' | 'completed' | 'paid';
+  status: 'pending' | 'in-progress' | 'completed' | 'paid' | 'partial';
+  createdAt?: string; // ISO 8601 string
+  updatedAt?: string; // ISO 8601 string
 };
 
 // Raw types from Firestore before sanitization
-export type FirestoreExpense = Omit<Expense, 'id' | 'date'> & { date: Timestamp };
-export type FirestoreIncome = Omit<Income, 'id' | 'date'> & { date: Timestamp };
-export type FirestoreGig = Omit<Gig, 'id' | 'dueDate'> & { dueDate: Timestamp };
+export type FirestoreExpense = Omit<Expense, 'id' | 'date' | 'createdAt' | 'updatedAt'> & { date: Timestamp; createdAt?: Timestamp, updatedAt?: Timestamp };
+export type FirestoreIncome = Omit<Income, 'id' | 'date' | 'createdAt' | 'updatedAt'> & { date: Timestamp; createdAt?: Timestamp, updatedAt?: Timestamp };
+export type FirestoreGig = Omit<Gig, 'id' | 'dueDate' | 'createdAt' | 'updatedAt'> & { dueDate: Timestamp; createdAt?: Timestamp, updatedAt?: Timestamp };
