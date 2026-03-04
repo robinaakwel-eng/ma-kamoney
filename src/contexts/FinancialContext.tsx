@@ -4,7 +4,7 @@ import React, { createContext, useContext, useState, useEffect, ReactNode, useMe
 import { collection, onSnapshot, Timestamp, Unsubscribe, DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuthContext } from './AuthContext';
-import type { Expense, Income, Gig } from '@/types';
+import type { Expense, Income, Gig, ExpenseTier } from '@/types';
 
 const sanitizeAmount = (amount: any): number => {
   const num = Number(amount);
@@ -37,6 +37,15 @@ const sanitizeString = (value: any): string => {
   return '';
 };
 
+const expenseTiers: ExpenseTier[] = ['Tier 1 (Fixed)', 'Tier 2 (Discretionary)', 'Tier 3 (Investment/One-time)'];
+
+const sanitizeTier = (tier: any): ExpenseTier => {
+    if (typeof tier === 'string' && expenseTiers.includes(tier as ExpenseTier)) {
+        return tier as ExpenseTier;
+    }
+    return 'Tier 2 (Discretionary)';
+};
+
 const toExpense = (doc: QueryDocumentSnapshot<DocumentData>): Expense => {
   const data = doc.data();
   return {
@@ -46,6 +55,7 @@ const toExpense = (doc: QueryDocumentSnapshot<DocumentData>): Expense => {
     category: sanitizeString(data.category),
     date: sanitizeDate(data.date),
     description: sanitizeString(data.description),
+    tier: sanitizeTier(data.tier),
   };
 };
 
@@ -78,6 +88,10 @@ interface FinancialContextType {
   income: Income[];
   gigs: Gig[];
   isLoadingFinancials: boolean;
+  totalExpenses: number;
+  tier1Total: number;
+  tier2Total: number;
+  tier3Total: number;
 }
 
 const FinancialContext = createContext<FinancialContextType | undefined>(undefined);
@@ -90,6 +104,26 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
   const [loading, setLoading] = useState({ expenses: true, income: true, gigs: true });
 
   const isLoadingFinancials = useMemo(() => Object.values(loading).some(Boolean), [loading]);
+
+  const { totalExpenses, tier1Total, tier2Total, tier3Total } = useMemo(() => {
+    let total = 0;
+    let t1 = 0;
+    let t2 = 0;
+    let t3 = 0;
+
+    for (const expense of expenses) {
+      total += expense.amount;
+      if (expense.tier === 'Tier 1 (Fixed)') {
+        t1 += expense.amount;
+      } else if (expense.tier === 'Tier 2 (Discretionary)') {
+        t2 += expense.amount;
+      } else if (expense.tier === 'Tier 3 (Investment/One-time)') {
+        t3 += expense.amount;
+      }
+    }
+    return { totalExpenses: total, tier1Total: t1, tier2Total: t2, tier3Total: t3 };
+  }, [expenses]);
+
 
   useEffect(() => {
     if (!user?.uid || !db) {
@@ -147,7 +181,11 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
     income,
     gigs,
     isLoadingFinancials,
-  }), [expenses, income, gigs, isLoadingFinancials]);
+    totalExpenses,
+    tier1Total,
+    tier2Total,
+    tier3Total,
+  }), [expenses, income, gigs, isLoadingFinancials, totalExpenses, tier1Total, tier2Total, tier3Total]);
 
   return (
     <FinancialContext.Provider value={value}>

@@ -1,5 +1,7 @@
 import type { Timestamp } from 'firebase/firestore';
 
+export type ExpenseTier = 'Tier 1 (Fixed)' | 'Tier 2 (Discretionary)' | 'Tier 3 (Investment/One-time)';
+
 export type Expense = {
   id: string;
   userId: string;
@@ -7,6 +9,7 @@ export type Expense = {
   category: string;
   date: string; // ISO 8601 string
   description?: string;
+  tier: ExpenseTier;
 };
 
 export type Income = {
