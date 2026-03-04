@@ -1,0 +1,253 @@
+{
+  "entities": {
+    "Expense": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Expense",
+      "type": "object",
+      "description": "Represents a single expenditure made by a user in the Tight Budget 2.0 application.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Expense entity."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to UserProfile. (Relationship: UserProfile 1:N Expense)"
+        },
+        "description": {
+          "type": "string",
+          "description": "A brief, clear description of what the expense was for."
+        },
+        "amount": {
+          "type": "number",
+          "description": "The monetary value of the expense."
+        },
+        "category": {
+          "type": "string",
+          "description": "The category to which the expense belongs (e.g., Groceries, Utilities, Entertainment)."
+        },
+        "date": {
+          "type": "string",
+          "description": "The date and time when the expense was incurred.",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Timestamp when the expense record was initially created.",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Timestamp when the expense record was last updated.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "description",
+        "amount",
+        "category",
+        "date",
+        "createdAt"
+      ]
+    },
+    "Income": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Income",
+      "type": "object",
+      "description": "Represents a single income transaction received by a user in the Tight Budget 2.0 application.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Income entity."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to UserProfile. (Relationship: UserProfile 1:N Income)"
+        },
+        "source": {
+          "type": "string",
+          "description": "The source or type of income (e.g., Salary, Freelance, Investment, Gift)."
+        },
+        "amount": {
+          "type": "number",
+          "description": "The monetary value of the income received."
+        },
+        "dateReceived": {
+          "type": "string",
+          "description": "The date and time when the income was received.",
+          "format": "date-time"
+        },
+        "notes": {
+          "type": "string",
+          "description": "Additional notes or details pertaining to this income transaction. (Optional)"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Timestamp when the income record was initially created.",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Timestamp when the income record was last updated.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "source",
+        "amount",
+        "dateReceived",
+        "createdAt"
+      ]
+    },
+    "Gig": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Gig",
+      "type": "object",
+      "description": "Represents a managed gig or project, including its details, status, and earnings for a user in Tight Budget 2.0.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Gig entity."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to UserProfile. (Relationship: UserProfile 1:N Gig)"
+        },
+        "title": {
+          "type": "string",
+          "description": "The title or name of the gig/project."
+        },
+        "description": {
+          "type": "string",
+          "description": "A detailed description of the scope, tasks, or requirements of the gig. (Optional)"
+        },
+        "clientName": {
+          "type": "string",
+          "description": "The name of the client or organization for whom the gig is being performed. (Optional)"
+        },
+        "totalFee": {
+          "type": "number",
+          "description": "The total agreed monetary fee or earnings for the entire gig."
+        },
+        "status": {
+          "type": "string",
+          "description": "The current status of the gig (e.g., Planned, In Progress, Awaiting Payment, Completed, Paid, Canceled)."
+        },
+        "startDate": {
+          "type": "string",
+          "description": "The date when the gig officially commenced or is planned to start.",
+          "format": "date-time"
+        },
+        "dueDate": {
+          "type": "string",
+          "description": "The target date by which the gig is expected to be completed. (Optional)",
+          "format": "date-time"
+        },
+        "completionDate": {
+          "type": "string",
+          "description": "The actual date when the gig was finished. (Optional)",
+          "format": "date-time"
+        },
+        "paymentReceivedDate": {
+          "type": "string",
+          "description": "The date when the payment for the gig was fully received. (Optional)",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Timestamp when the gig record was initially created.",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Timestamp when the gig record was last updated.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "title",
+        "totalFee",
+        "status",
+        "startDate",
+        "createdAt"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "password",
+      "anonymous"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/users/{userId}/expenses/{expenseId}",
+        "definition": {
+          "entityName": "Expense",
+          "schema": {
+            "$ref": "#/backend/entities/Expense"
+          },
+          "description": "Stores individual expense records, privately owned by a specific user. Includes denormalized 'userId' for authorization independence.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user who owns this expense record."
+            },
+            {
+              "name": "expenseId",
+              "description": "The unique identifier for the expense document."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{userId}/income/{incomeId}",
+        "definition": {
+          "entityName": "Income",
+          "schema": {
+            "$ref": "#/backend/entities/Income"
+          },
+          "description": "Stores individual income transaction records, privately owned by a specific user. Includes denormalized 'userId' for authorization independence.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user who owns this income record."
+            },
+            {
+              "name": "incomeId",
+              "description": "The unique identifier for the income document."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{userId}/gigs/{gigId}",
+        "definition": {
+          "entityName": "Gig",
+          "schema": {
+            "$ref": "#/backend/entities/Gig"
+          },
+          "description": "Stores individual gig or project details and earnings, privately owned by a specific user. Includes denormalized 'userId' for authorization independence.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user who owns this gig record."
+            },
+            {
+              "name": "gigId",
+              "description": "The unique identifier for the gig document."
+            }
+          ]
+        }
+      }
+    ],
+    "reasoning": "The recommended Firestore structure for Tight Budget 2.0 leverages a user-centric, hierarchical design pattern to ensure robust security, scalability, and debuggability. All user-specific financial data—Expenses, Income, and Gigs—are stored in subcollections nested directly under a user's unique ID. This architecture adheres strictly to the core design principles.\n\n**Authorization Independence via Denormalization:**\nThe critical principle of Authorization Independence is achieved by placing each entity (Expense, Income, Gig) within a subcollection under the specific user's document path: `/users/{userId}/expenses/{expenseId}`, `/users/{userId}/income/{incomeId}`, and `/users/{userId}/gigs/{gigId}`. Each document within these subcollections explicitly includes the `userId` field, which matches the `{userId}` wildcard in its parent path. This denormalization ensures that authorization checks in Firestore Security Rules do not require expensive and potentially insecure `get()` calls to a parent document. Instead, rules can directly compare `request.auth.uid` with the `{userId}` wildcard from the path and/or the `resource.data.userId` field within the document. This direct comparison makes authorization atomic, significantly easier to debug, and resilient to changes in parent data.\n\n**Support for Querying as Authorization Primitives (QAPs):**\nQAPs are fully supported by this structure through strict structural segregation. Because all `Expense`, `Income`, and `Gig` documents are housed within a user's private subcollection (`/users/{userId}/...`), any `list` operation initiated by `request.auth.uid` is inherently scoped to that user's data. For instance, a query to `/users/alice_uid/expenses` will only return expenses belonging to 'alice_uid', and Firestore Security Rules can easily enforce `allow list: if request.auth.uid == userId;`. This design eliminates the need for complex, filter-based security rules that could be bypassed by malicious queries, ensuring that rules truly act as authorization primitives and not as data filters. Each collection within a user's path maintains a homogeneous security posture, only allowing access to the owning user, further simplifying rule logic.\n\n**Other Principles:**\n*   **Clarity of Intent:** The path structure `users/{userId}/collectionName/{docId}` explicitly indicates that the data belongs to the specified user, making security intent immediately clear.\n*   **DBAC (Database-Backed Access Control):** Authorization relies solely on `request.auth.uid` matching the path wildcard or document field, with no reliance on custom claims.\n*   **Invariants:** Ownership is strongly enforced by the path and denormalized `userId`. Timestamps (`createdAt`, `updatedAt`) are standard practice for data integrity.\n*   **Structural Segregation:** Each collection (`expenses`, `income`, `gigs`) under a user path contains documents of a single type, all sharing the same owner-based access requirements.\n*   **Access Modeling:** The design exclusively uses Path-Based ownership and Hierarchical Paths for user-owned data, which is the most secure and efficient model for this application's requirements.\n*   **Data Clarity:** The entity schemas provide predictable fields (`status` for Gig, `amount` as number, dates as ISO strings), and wildcards (`userId`, `expenseId`, etc.) are descriptive."
+  }
+}
