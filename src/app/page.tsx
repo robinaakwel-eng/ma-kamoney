@@ -1,49 +1,14 @@
 'use client';
 
-import { useUser, useAuth, useCollection, useFirestore, useMemoFirebase } from '@/firebase';
-import { initiateAnonymousSignIn } from '@/firebase/non-blocking-login';
+import { useAuthContext } from '@/contexts/AuthContext';
+import { useFinancials } from '@/contexts/FinancialContext';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { LogIn, LogOut, Loader2 } from 'lucide-react';
-import { collection } from 'firebase/firestore';
-import { FullScreenLoader } from '@/components/shared/FullScreenLoader';
 
 export default function Home() {
-  const { user, isUserLoading } = useUser();
-  const auth = useAuth();
-  const firestore = useFirestore();
-
-  const signIn = () => {
-    initiateAnonymousSignIn(auth);
-  };
-
-  const signOut = () => {
-    auth.signOut();
-  };
-
-  const expensesQuery = useMemoFirebase(() => {
-    if (!user) return null;
-    return collection(firestore, `users/${user.uid}/expenses`);
-  }, [firestore, user]);
-  const { data: expenses, isLoading: expensesLoading } = useCollection(expensesQuery);
-
-  const incomeQuery = useMemoFirebase(() => {
-    if (!user) return null;
-    return collection(firestore, `users/${user.uid}/income`);
-  }, [firestore, user]);
-  const { data: income, isLoading: incomeLoading } = useCollection(incomeQuery);
-
-  const gigsQuery = useMemoFirebase(() => {
-    if (!user) return null;
-    return collection(firestore, `users/${user.uid}/gigs`);
-  }, [firestore, user]);
-  const { data: gigs, isLoading: gigsLoading } = useCollection(gigsQuery);
-
-  const financialsLoading = expensesLoading || incomeLoading || gigsLoading;
-
-  if (isUserLoading) {
-    return <FullScreenLoader />;
-  }
+  const { user, signInWithGoogle, signOut } = useAuthContext();
+  const { expenses, income, gigs, isLoadingFinancials } = useFinancials();
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center bg-background p-4 sm:p-8 md:p-24">
@@ -52,7 +17,7 @@ export default function Home() {
           <div className="space-y-8">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
-                <h1 className="text-3xl font-bold text-foreground">Welcome, Anonymous User!</h1>
+                <h1 className="text-3xl font-bold text-foreground">Welcome, {user.displayName || 'User'}!</h1>
                 <p className="text-muted-foreground">Here's your financial snapshot.</p>
               </div>
               <Button onClick={signOut} variant="outline">
@@ -60,7 +25,7 @@ export default function Home() {
               </Button>
             </div>
 
-            {financialsLoading ? (
+            {isLoadingFinancials ? (
               <div className="flex justify-center items-center py-16">
                  <Loader2 className="h-12 w-12 animate-spin text-primary" />
               </div>
@@ -107,8 +72,8 @@ export default function Home() {
             </CardHeader>
             <CardContent>
               <p className="mb-6 text-muted-foreground">Please sign in to continue.</p>
-              <Button onClick={signIn} className="w-full">
-                <LogIn className="mr-2 h-4 w-4" /> Sign In Anonymously
+              <Button onClick={signInWithGoogle} className="w-full">
+                <LogIn className="mr-2 h-4 w-4" /> Sign In With Google
               </Button>
             </CardContent>
           </Card>
@@ -117,3 +82,5 @@ export default function Home() {
     </main>
   );
 }
+
+    

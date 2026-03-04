@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import './globals.css';
 import { Toaster } from '@/components/ui/toaster';
-import { FirebaseClientProvider } from '@/firebase/client-provider';
+import { AuthProvider } from '@/contexts/AuthContext';
+import { FinancialProvider } from '@/contexts/FinancialContext';
 
 export const metadata: Metadata = {
   title: 'Tight Budget 2.0',
@@ -21,11 +22,15 @@ export default function RootLayout({
         <link href="https://fonts.googleapis.com/css2?family=Inter&display=swap" rel="stylesheet" />
       </head>
       <body className="font-body antialiased">
-        <FirebaseClientProvider>
-          {children}
-          <Toaster />
-        </FirebaseClientProvider>
+        <AuthProvider>
+          <FinancialProvider>
+            {children}
+            <Toaster />
+          </FinancialProvider>
+        </AuthProvider>
       </body>
     </html>
   );
 }
+
+    
