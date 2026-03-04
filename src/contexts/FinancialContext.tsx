@@ -69,7 +69,7 @@ const toGig = (doc: QueryDocumentSnapshot<DocumentData>): Gig => {
     description: sanitizeString(data.description),
     dueDate: sanitizeDate(data.dueDate),
     totalFee: sanitizeAmount(data.totalFee),
-    status: sanitizeString(data.status) as 'pending' | 'in-progress' | 'completed',
+    status: sanitizeString(data.status) as 'pending' | 'in-progress' | 'completed' | 'paid',
   };
 };
 
@@ -163,4 +163,3 @@ export const useFinancials = () => {
   }
   return context;
 };
-    

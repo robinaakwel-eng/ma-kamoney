@@ -1,86 +1,125 @@
 'use client';
 
-import { useAuthContext } from '@/contexts/AuthContext';
+import { useMemo } from 'react';
 import { useFinancials } from '@/contexts/FinancialContext';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { TrendingUp, TrendingDown, Clock, Wallet, LogIn } from 'lucide-react';
+import { useAuthContext } from '@/contexts/AuthContext';
+import { format } from 'date-fns';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { LogIn, LogOut, Loader2 } from 'lucide-react';
 
-export default function Home() {
-  const { user, signInWithGoogle, signOut } = useAuthContext();
-  const { expenses, income, gigs, isLoadingFinancials } = useFinancials();
+const formatUGX = (amount: number) => {
+  if (typeof amount !== 'number') return `UGX 0`;
+  return `UGX ${amount.toLocaleString('en-US')}`;
+};
 
-  return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-background p-4 sm:p-8 md:p-24">
-      <div className="w-full max-w-4xl">
-        {user ? (
-          <div className="space-y-8">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-              <div>
-                <h1 className="text-3xl font-bold text-foreground">Welcome, {user.displayName || 'User'}!</h1>
-                <p className="text-muted-foreground">Here's your financial snapshot.</p>
-              </div>
-              <Button onClick={signOut} variant="outline">
-                <LogOut className="mr-2 h-4 w-4" /> Sign Out
-              </Button>
-            </div>
-
-            {isLoadingFinancials ? (
-              <div className="flex justify-center items-center py-16">
-                 <Loader2 className="h-12 w-12 animate-spin text-primary" />
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Total Expenses</CardTitle>
-                    <CardDescription>All recorded spending</CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <p className="text-4xl font-bold">{expenses?.length || 0}</p>
-                    <p className="text-sm text-muted-foreground">transactions</p>
-                  </CardContent>
-                </Card>
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Total Income</CardTitle>
-                    <CardDescription>All recorded earnings</CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <p className="text-4xl font-bold">{income?.length || 0}</p>
-                    <p className="text-sm text-muted-foreground">sources</p>
-                  </CardContent>
-                </Card>
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Active Gigs</CardTitle>
-                    <CardDescription>All recorded projects</CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <p className="text-4xl font-bold">{gigs?.length || 0}</p>
-                    <p className="text-sm text-muted-foreground">projects</p>
-                  </CardContent>
-                </Card>
-              </div>
-            )}
-          </div>
-        ) : (
-          <Card className="w-full max-w-sm text-center">
-            <CardHeader>
-              <CardTitle className="text-2xl">Tight Budget 2.0</CardTitle>
-              <CardDescription>Your comprehensive cash flow and gig manager.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <p className="mb-6 text-muted-foreground">Please sign in to continue.</p>
-              <Button onClick={signInWithGoogle} className="w-full">
-                <LogIn className="mr-2 h-4 w-4" /> Sign In With Google
-              </Button>
-            </CardContent>
-          </Card>
-        )}
-      </div>
-    </main>
-  );
+interface MetricCardProps {
+  title: string;
+  value: string;
+  icon: React.ElementType;
+  iconColor: string;
 }
 
-    
+const MetricCard = ({ title, value, icon: Icon, iconColor }: MetricCardProps) => (
+  <Card className="rounded-2xl shadow-sm">
+    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+      <CardTitle className="text-sm font-medium">{title}</CardTitle>
+      <Icon className={`h-4 w-4 ${iconColor}`} />
+    </CardHeader>
+    <CardContent>
+      <div className="text-2xl font-bold">{value}</div>
+    </CardContent>
+  </Card>
+);
+
+export default function DashboardPage() {
+  const { user, signInWithGoogle } = useAuthContext();
+  const { expenses, income, gigs } = useFinancials();
+
+  const totalIncome = useMemo(() => income?.reduce((sum, item) => sum + item.amount, 0) ?? 0, [income]);
+  const totalExpenses = useMemo(() => expenses?.reduce((sum, item) => sum + item.amount, 0) ?? 0, [expenses]);
+  const netCashFlow = useMemo(() => totalIncome - totalExpenses, [totalIncome, totalExpenses]);
+
+  const unpaidGigs = useMemo(() => gigs?.filter(gig => gig.status !== 'paid') ?? [], [gigs]);
+  const pendingReceivables = useMemo(() => unpaidGigs.reduce((sum, gig) => sum + gig.totalFee, 0), [unpaidGigs]);
+  
+  const recentExpenses = useMemo(() => expenses?.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, 5) ?? [], [expenses]);
+
+  if (!user) {
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center p-4 sm:p-8 md:p-24">
+        <Card className="w-full max-w-sm text-center">
+          <CardHeader>
+            <CardTitle className="text-2xl">Tight Budget 2.0</CardTitle>
+            <CardDescription>Your comprehensive cash flow and gig manager.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <p className="mb-6 text-muted-foreground">Please sign in to continue.</p>
+            <Button onClick={signInWithGoogle} className="w-full">
+              <LogIn className="mr-2 h-4 w-4" /> Sign In With Google
+            </Button>
+          </CardContent>
+        </Card>
+      </main>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <MetricCard title="Net Cash" value={formatUGX(netCashFlow)} icon={Wallet} iconColor="text-purple-500" />
+        <MetricCard title="Realized Income" value={formatUGX(totalIncome)} icon={TrendingUp} iconColor="text-green-500" />
+        <MetricCard title="Total Spend" value={formatUGX(totalExpenses)} icon={TrendingDown} iconColor="text-red-500" />
+        <MetricCard title="Pending Receivables" value={formatUGX(pendingReceivables)} icon={Clock} iconColor="text-orange-500" />
+      </div>
+
+      <div className="grid gap-6 md:grid-cols-2">
+        <Card className="rounded-2xl shadow-sm">
+          <CardHeader>
+            <CardTitle>Action Required: Unpaid Gigs</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {unpaidGigs.length > 0 ? (
+              <ul className="space-y-4">
+                {unpaidGigs.map(gig => (
+                  <li key={gig.id} className="flex items-center justify-between">
+                    <div>
+                      <p className="font-semibold">{gig.clientName}</p>
+                      <p className="text-sm text-muted-foreground">Due: {format(new Date(gig.dueDate), 'PPP')}</p>
+                    </div>
+                    <p className="font-semibold">{formatUGX(gig.totalFee)}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm italic text-muted-foreground">All gigs paid up. Go hunt!</p>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="rounded-2xl shadow-sm">
+          <CardHeader>
+            <CardTitle>Recent Outflows</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {recentExpenses.length > 0 ? (
+            <ul className="space-y-4">
+              {recentExpenses.map(expense => (
+                <li key={expense.id} className="flex items-center justify-between">
+                  <div>
+                    <p className="font-semibold">{expense.category}</p>
+                    <p className="text-sm text-muted-foreground">{format(new Date(expense.date), 'PPP')}</p>
+                  </div>
+                  <p className="font-semibold">{formatUGX(expense.amount)}</p>
+                </li>
+              ))}
+            </ul>
+             ) : (
+              <p className="text-sm italic text-muted-foreground">No recent expenses recorded.</p>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}

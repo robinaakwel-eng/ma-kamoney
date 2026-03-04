@@ -24,7 +24,7 @@ export type Gig = {
   description: string;
   dueDate: string; // ISO 8601 string
   totalFee: number;
-  status: 'pending' | 'in-progress' | 'completed';
+  status: 'pending' | 'in-progress' | 'completed' | 'paid';
 };
 
 // Raw types from Firestore before sanitization

@@ -3,6 +3,7 @@ import './globals.css';
 import { Toaster } from '@/components/ui/toaster';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { FinancialProvider } from '@/contexts/FinancialContext';
+import { AppLayout } from '@/components/layout/AppLayout';
 
 export const metadata: Metadata = {
   title: 'Tight Budget 2.0',
@@ -24,7 +25,9 @@ export default function RootLayout({
       <body className="font-body antialiased">
         <AuthProvider>
           <FinancialProvider>
-            {children}
+            <AppLayout>
+              {children}
+            </AppLayout>
             <Toaster />
           </FinancialProvider>
         </AuthProvider>
@@ -32,5 +35,3 @@ export default function RootLayout({
     </html>
   );
 }
-
-    
