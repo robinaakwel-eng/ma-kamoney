@@ -393,7 +393,7 @@ export function DataEntryTabs() {
           <CardHeader>
             <CardTitle>Log Income</CardTitle>
             <CardDescription>Record a new income stream.</CardDescription>
-          </Header>
+          </CardHeader>
           <CardContent>
             <IncomeForm />
           </CardContent>
