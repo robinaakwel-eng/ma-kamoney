@@ -2,7 +2,7 @@
 import { collection } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { addDocumentNonBlocking } from '@/firebase/non-blocking-updates';
-import type { Expense, Income, Gig, ExpenseTier } from '@/types';
+import type { Expense, Income, Gig } from '@/types';
 
 type ExpenseData = Omit<Expense, 'id' | 'userId' | 'createdAt' | 'updatedAt'>;
 type IncomeData = Omit<Income, 'id' | 'userId' | 'createdAt' | 'updatedAt'>;

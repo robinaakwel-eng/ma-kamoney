@@ -43,6 +43,7 @@ const gigSchema = z.object({
   totalFee: z.coerce.number().positive({ message: 'Fee must be positive.' }),
   dueDate: z.date(),
   status: z.enum(['pending', 'in-progress', 'completed', 'paid', 'partial']),
+  description: z.string().optional(),
 });
 
 const expenseCategories = [
@@ -61,6 +62,7 @@ function ExpenseForm() {
     defaultValues: {
       amount: 0,
       date: new Date(),
+      category: '',
       tier: 'Tier 2 (Discretionary)',
       description: '',
     },
@@ -170,6 +172,7 @@ function IncomeForm() {
     defaultValues: {
       amount: 0,
       date: new Date(),
+      source: '',
       type: 'Gig Payout',
       notes: '',
     },
@@ -270,9 +273,11 @@ function GigForm() {
     const form = useForm<z.infer<typeof gigSchema>>({
       resolver: zodResolver(gigSchema),
       defaultValues: {
+        clientName: '',
         totalFee: 0,
         dueDate: new Date(),
         status: 'pending',
+        description: '',
       },
     });
   
@@ -283,7 +288,7 @@ function GigForm() {
       }
       setIsSubmitting(true);
       try {
-        await addGig(user.uid, { ...values, dueDate: values.dueDate.toISOString(), description: '' });
+        await addGig(user.uid, { ...values, dueDate: values.dueDate.toISOString() });
         toast({ title: 'Success', description: 'Gig has been logged.' });
         form.reset();
       } catch (error) {
@@ -348,6 +353,13 @@ function GigForm() {
                 </FormItem>
                 )} />
             </div>
+             <FormField control={form.control} name="description" render={({ field }) => (
+              <FormItem>
+                <FormLabel>Description (Optional)</FormLabel>
+                <FormControl><Textarea placeholder="e.g., Design and build a new landing page" {...field} /></FormControl>
+                <FormMessage />
+              </FormItem>
+            )} />
             <Button type="submit" disabled={isSubmitting} className="w-full sm:w-auto">
               {isSubmitting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving...</> : 'Log Gig'}
             </Button>
@@ -381,7 +393,7 @@ export function DataEntryTabs() {
           <CardHeader>
             <CardTitle>Log Income</CardTitle>
             <CardDescription>Record a new income stream.</CardDescription>
-          </CardHeader>
+          </Header>
           <CardContent>
             <IncomeForm />
           </CardContent>
