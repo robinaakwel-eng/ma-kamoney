@@ -26,6 +26,13 @@ export type Income = {
   updatedAt?: string; // ISO 8601 string
 };
 
+export type Payment = {
+  id: string;
+  amount: number;
+  date: string; // ISO 8601 string
+  note?: string;
+};
+
 export type Gig = {
   id: string;
   userId: string;
@@ -33,7 +40,10 @@ export type Gig = {
   description: string;
   dueDate: string; // ISO 8601 string
   totalFee: number;
-  status: 'pending' | 'in-progress' | 'completed' | 'paid' | 'partial';
+  status: 'pending' | 'partial' | 'paid'; // Calculated status
+  payments: Payment[];
+  amountPaid: number; // Calculated
+  remainingBalance: number; // Calculated
   createdAt?: string; // ISO 8601 string
   updatedAt?: string; // ISO 8601 string
 };
@@ -41,4 +51,14 @@ export type Gig = {
 // Raw types from Firestore before sanitization
 export type FirestoreExpense = Omit<Expense, 'id' | 'date' | 'createdAt' | 'updatedAt'> & { date: Timestamp; createdAt?: Timestamp, updatedAt?: Timestamp };
 export type FirestoreIncome = Omit<Income, 'id' | 'date' | 'createdAt' | 'updatedAt'> & { date: Timestamp; createdAt?: Timestamp, updatedAt?: Timestamp };
-export type FirestoreGig = Omit<Gig, 'id' | 'dueDate' | 'createdAt' | 'updatedAt'> & { dueDate: Timestamp; createdAt?: Timestamp, updatedAt?: Timestamp };
+
+// The shape of the Gig document as it is stored in Firestore.
+// It includes the raw `payments` array but not the calculated fields.
+// The `status` from Firestore is ignored in favor of dynamic calculation.
+export type FirestoreGig = Omit<Gig, 'id' | 'dueDate' | 'createdAt' | 'updatedAt' | 'status' | 'amountPaid' | 'remainingBalance'> & { 
+  dueDate: Timestamp; 
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+  payments?: Payment[]; // Payments are stored here
+  status?: 'pending' | 'in-progress' | 'completed' | 'paid' | 'partial'; // Legacy status
+};

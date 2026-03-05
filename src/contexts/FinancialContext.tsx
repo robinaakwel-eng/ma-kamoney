@@ -1,11 +1,12 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, ReactNode, useMemo } from 'react';
-import { collection, onSnapshot, Timestamp, Unsubscribe, DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
+import { collection, onSnapshot, Timestamp, Unsubscribe, DocumentData, QueryDocumentSnapshot, writeBatch, doc, arrayUnion } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuthContext } from './AuthContext';
 import { sanitizeAmount, sanitizeDate, sanitizeString, sanitizeTier } from '@/lib/sanitizers';
-import type { Expense, Income, Gig, ExpenseTier } from '@/types';
+import { useToast } from '@/hooks/use-toast';
+import type { Expense, Income, Gig, Payment } from '@/types';
 
 const toExpense = (doc: QueryDocumentSnapshot<DocumentData>): Expense => {
   const data = doc.data();
@@ -28,21 +29,49 @@ const toIncome = (doc: QueryDocumentSnapshot<DocumentData>): Income => {
     amount: sanitizeAmount(data.amount),
     source: sanitizeString(data.source),
     date: sanitizeDate(data.date),
+    type: data.type,
+    notes: data.notes,
   };
 };
 
 const toGig = (doc: QueryDocumentSnapshot<DocumentData>): Gig => {
   const data = doc.data();
+  
+  const rawPayments = Array.isArray(data.payments) ? data.payments : [];
+  const sanitizedPayments: Payment[] = rawPayments.map((p: any) => ({
+    id: sanitizeString(p.id),
+    amount: sanitizeAmount(p.amount),
+    date: sanitizeDate(p.date),
+    note: sanitizeString(p.note),
+  }));
+
+  const totalFee = sanitizeAmount(data.totalFee);
+  const amountPaid = sanitizedPayments.reduce((sum, p) => sum + p.amount, 0);
+  const remainingBalance = Math.max(0, totalFee - amountPaid);
+
+  let status: 'pending' | 'partial' | 'paid';
+  if (amountPaid <= 0) {
+    status = 'pending';
+  } else if (amountPaid > 0 && amountPaid < totalFee) {
+    status = 'partial';
+  } else {
+    status = 'paid';
+  }
+
   return {
     id: doc.id,
     userId: sanitizeString(data.userId),
     clientName: sanitizeString(data.clientName),
     description: sanitizeString(data.description),
     dueDate: sanitizeDate(data.dueDate),
-    totalFee: sanitizeAmount(data.totalFee),
-    status: sanitizeString(data.status) as 'pending' | 'in-progress' | 'completed' | 'paid' | 'partial',
+    totalFee: totalFee,
+    status: status,
+    payments: sanitizedPayments,
+    amountPaid: amountPaid,
+    remainingBalance: remainingBalance,
   };
 };
+
 
 interface FinancialContextType {
   expenses: Expense[];
@@ -53,12 +82,14 @@ interface FinancialContextType {
   tier1Total: number;
   tier2Total: number;
   tier3Total: number;
+  recordGigPayment: (gigId: string, gigName: string, amount: number, date: string, note?: string) => Promise<void>;
 }
 
 const FinancialContext = createContext<FinancialContextType | undefined>(undefined);
 
 export const FinancialProvider = ({ children }: { children: ReactNode }) => {
   const { user } = useAuthContext();
+  const { toast } = useToast();
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [income, setIncome] = useState<Income[]>([]);
   const [gigs, setGigs] = useState<Gig[]>([]);
@@ -85,6 +116,61 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
     return { totalExpenses: total, tier1Total: t1, tier2Total: t2, tier3Total: t3 };
   }, [expenses]);
 
+  const recordGigPayment = async (gigId: string, gigName: string, amount: number, date: string, note?: string) => {
+    if (!user?.uid) {
+        toast({ variant: "destructive", title: "Authentication Error", description: "You must be signed in." });
+        throw new Error("User not authenticated.");
+    }
+
+    const safeAmount = sanitizeAmount(amount);
+    if (safeAmount <= 0) {
+        toast({ variant: "destructive", title: "Invalid Amount", description: "Payment amount must be positive." });
+        throw new Error("Payment amount must be positive");
+    }
+
+    const batch = writeBatch(db);
+
+    // 1. Update Gig with new payment
+    const gigRef = doc(db, `users/${user.uid}/gigs`, gigId);
+    batch.update(gigRef, {
+        payments: arrayUnion({
+            id: crypto.randomUUID(),
+            amount: safeAmount,
+            date: sanitizeDate(date),
+            note: sanitizeString(note),
+        })
+    });
+
+    // 2. Create corresponding Income record
+    const incomeColRef = collection(db, `users/${user.uid}/income`);
+    const newIncomeRef = doc(incomeColRef);
+    batch.set(newIncomeRef, {
+        userId: user.uid,
+        amount: safeAmount,
+        date: sanitizeDate(date),
+        source: gigName, // Use gig name as source
+        type: 'Gig Payout',
+        notes: `Payment for gig: ${gigName}${note ? ` - ${note}` : ''}`,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+    });
+    
+    try {
+        await batch.commit();
+        toast({
+            title: "Payment Recorded",
+            description: `Payment for ${gigName} has been successfully recorded.`,
+        });
+    } catch (e: any) {
+        console.error("Error recording payment:", e);
+        toast({
+            variant: "destructive",
+            title: "Error",
+            description: `Failed to record payment: ${e.message}`,
+        });
+        throw e;
+    }
+  };
 
   useEffect(() => {
     if (!user?.uid || !db) {
@@ -146,6 +232,7 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
     tier1Total,
     tier2Total,
     tier3Total,
+    recordGigPayment
   }), [expenses, income, gigs, isLoadingFinancials, totalExpenses, tier1Total, tier2Total, tier3Total]);
 
   return (
