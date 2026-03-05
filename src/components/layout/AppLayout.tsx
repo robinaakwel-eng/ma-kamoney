@@ -25,7 +25,8 @@ import { FullScreenLoader } from '../shared/FullScreenLoader';
 
 const navItems = [
   { href: '/', icon: Home, label: 'Dashboard' },
-  { href: '/gigs', icon: Briefcase, label: 'Cash Flow & Gigs' },
+  { href: '/cash-flow', icon: Wallet, label: 'Cash Flow & Gigs' },
+  { href: '/gigs', icon: Briefcase, label: 'Gig Management' },
   { href: '/expenses', icon: Receipt, label: 'Expenses' },
   { href: '/incomes', icon: DollarSign, label: 'Incomes' },
   { href: '/reports', icon: PieChart, label: 'Reports' },

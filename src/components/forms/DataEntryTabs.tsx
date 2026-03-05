@@ -1,29 +1,21 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState } from 'react';
 import { z } from 'zod';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Loader2, AlertCircle } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { useAuthContext } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import { addExpense, addIncome, addGig } from '@/lib/actions';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
-import type { ExpenseTier, Gig } from '@/types';
-import { useFinancials } from '@/contexts/FinancialContext';
-import { Switch } from '@/components/ui/switch';
-import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
-import { format } from 'date-fns';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { sanitizeAmount } from '@/lib/sanitizers';
+import Link from 'next/link';
 
 // Schemas
 const expenseSchema = z.object({
@@ -269,6 +261,7 @@ function GigForm() {
     const { user } = useAuthContext();
     const { toast } = useToast();
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [submissionSuccess, setSubmissionSuccess] = useState(false);
   
     const form = useForm<z.infer<typeof gigSchema>>({
       resolver: zodResolver(gigSchema),
@@ -287,10 +280,12 @@ function GigForm() {
         return;
       }
       setIsSubmitting(true);
+      setSubmissionSuccess(false);
       try {
         await addGig(user.uid, { ...values, dueDate: values.dueDate.toISOString() });
         toast({ title: 'Success', description: 'Gig has been logged.' });
         form.reset();
+        setSubmissionSuccess(true);
       } catch (error) {
         console.error(error);
         toast({ variant: 'destructive', title: 'Submission Error', description: 'Could not log your gig. Please try again.' });
@@ -361,337 +356,16 @@ function GigForm() {
             <Button type="submit" disabled={isSubmitting} className="w-full sm:w-auto">
               {isSubmitting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving...</> : 'Log Gig'}
             </Button>
+            {submissionSuccess && (
+                <p className="text-sm text-muted-foreground mt-4">
+                    Gig saved successfully.{' '}
+                    <Link href="/gigs" className="text-primary underline hover:text-primary/80">
+                        View in Gig Management →
+                    </Link>
+                </p>
+            )}
           </form>
         </Form>
-    );
-}
-
-const formatUGX = (amount: number) => {
-  if (typeof amount !== 'number') return `UGX 0`;
-  return `UGX ${amount.toLocaleString('en-US')}`;
-};
-
-function GigsLedger() {
-    const { gigs, toggleGigFaultStatus, isLoadingFinancials, recordGigPayment, updateGig, deleteGig } = useFinancials();
-    const { toast } = useToast();
-    const [togglingId, setTogglingId] = useState<string | null>(null);
-
-    // Payment Modal State
-    const [activePaymentGigId, setActivePaymentGigId] = useState<string | null>(null);
-    const [paymentAmount, setPaymentAmount] = useState('');
-    const [paymentNote, setPaymentNote] = useState('');
-    const [paymentFormError, setPaymentFormError] = useState<string | null>(null);
-    const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
-    
-    // Edit State
-    const [editingGigId, setEditingGigId] = useState<string | null>(null);
-    const [editClientName, setEditClientName] = useState('');
-    const [editDescription, setEditDescription] = useState('');
-    const [editTotalFee, setEditTotalFee] = useState('');
-    const [editDueDate, setEditDueDate] = useState('');
-    const [isSubmittingEdit, setIsSubmittingEdit] = useState(false);
-    const [editError, setEditError] = useState<string | null>(null);
-
-    // Delete State
-    const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-    const [isDeleting, setIsDeleting] = useState(false);
-
-    const getLocalToday = () => {
-       const d = new Date();
-       const yyyy = d.getFullYear();
-       const mm = String(d.getMonth() + 1).padStart(2, "0");
-       const dd = String(d.getDate()).padStart(2, "0");
-       return `${yyyy}-${mm}-${dd}`;
-    };
-    const [paymentDate, setPaymentDate] = useState(getLocalToday());
-
-    const resetPaymentForm = () => {
-        setPaymentAmount('');
-        setPaymentNote('');
-        setPaymentDate(getLocalToday());
-        setPaymentFormError(null);
-        setIsSubmittingPayment(false);
-    };
-    
-    const handleOpenPaymentModal = (gigId: string) => {
-        resetPaymentForm();
-        setActivePaymentGigId(gigId);
-    };
-
-    const handleClosePaymentModal = () => {
-        setActivePaymentGigId(null);
-    };
-
-    const handlePaymentSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!activePaymentGigId) return;
-
-        const safeAmount = sanitizeAmount(paymentAmount);
-        if (safeAmount <= 0) {
-            setPaymentFormError("Please enter a valid amount greater than zero.");
-            return;
-        }
-
-        setPaymentFormError(null);
-        setIsSubmittingPayment(true);
-
-        const activeGig = gigs.find(g => g.id === activePaymentGigId);
-        if (!activeGig) {
-            setPaymentFormError("Could not find the specified gig.");
-            setIsSubmittingPayment(false);
-            return;
-        }
-
-        try {
-            await recordGigPayment(activePaymentGigId, activeGig.clientName, safeAmount, paymentDate, paymentNote);
-            handleClosePaymentModal();
-        } catch (error) {
-            console.error("Failed to record payment", error);
-            setPaymentFormError((error as Error).message || "Failed to submit payment. Please try again.");
-        } finally {
-            setIsSubmittingPayment(false);
-        }
-    };
-
-    useEffect(() => {
-        const handleKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') {
-                handleClosePaymentModal();
-                if(editingGigId) handleCancelEdit();
-            }
-        };
-        document.addEventListener('keydown', handleKeyDown);
-        return () => document.removeEventListener('keydown', handleKeyDown);
-    }, [editingGigId]);
-
-
-    const handleToggle = async (gigId: string, isCurrentlyFaulted: boolean) => {
-        setTogglingId(gigId);
-        try {
-            await toggleGigFaultStatus(gigId, isCurrentlyFaulted);
-        } catch (error) {
-            // Error is already toasted in the context
-        } finally {
-            setTogglingId(null);
-        }
-    };
-
-    const handleEditClick = (gig: Gig) => {
-        setEditingGigId(gig.id);
-        setEditClientName(gig.clientName);
-        setEditDescription(gig.description || '');
-        setEditTotalFee(String(gig.totalFee));
-        setEditDueDate(gig.dueDate ? format(new Date(gig.dueDate), 'yyyy-MM-dd') : '');
-        setEditError(null);
-        setConfirmDeleteId(null);
-    };
-
-    const handleCancelEdit = () => {
-        setEditingGigId(null);
-        setEditError(null);
-    };
-
-    const handleUpdateGig = async () => {
-        if (!editingGigId) return;
-        setIsSubmittingEdit(true);
-        setEditError(null);
-
-        try {
-            await updateGig(editingGigId, {
-                clientName: editClientName,
-                description: editDescription,
-                totalFee: parseFloat(editTotalFee),
-                dueDate: editDueDate,
-            });
-            setEditingGigId(null);
-        } catch (error: any) {
-            console.error("Failed to update gig:", error);
-            setEditError(error.message || "An unknown error occurred.");
-        } finally {
-            setIsSubmittingEdit(false);
-        }
-    };
-    
-    const handleDeleteGig = async (gigId: string) => {
-        setIsDeleting(true);
-        try {
-            await deleteGig(gigId);
-            setConfirmDeleteId(null);
-        } catch(error: any) {
-            toast({
-                variant: 'destructive',
-                title: 'Deletion Failed',
-                description: error.message || 'Could not delete gig.'
-            });
-            setConfirmDeleteId(null);
-        } finally {
-            setIsDeleting(false);
-        }
-    };
-    
-    if (isLoadingFinancials) {
-        return <div className="flex justify-center items-center p-8"><Loader2 className="h-8 w-8 animate-spin" /></div>;
-    }
-
-    if (!gigs || gigs.length === 0) {
-        return <p className="text-center text-muted-foreground mt-8">No gigs logged yet.</p>;
-    }
-
-    const getBadgeClass = (status: Gig['status']) => {
-        switch (status) {
-            case 'paid': return 'bg-green-100 text-green-800 border-green-200 dark:bg-green-900/50 dark:text-green-300 dark:border-green-700';
-            case 'partial': return 'bg-yellow-100 text-yellow-800 border-yellow-200 dark:bg-yellow-900/50 dark:text-yellow-300 dark:border-yellow-700';
-            case 'pending': return 'bg-orange-100 text-orange-800 border-orange-200 dark:bg-orange-900/50 dark:text-orange-300 dark:border-orange-700';
-            case 'faulted': return 'bg-red-100 text-red-800 border-red-200 dark:bg-red-900/50 dark:text-red-300 dark:border-red-700';
-            default: return 'bg-secondary text-secondary-foreground border-border';
-        }
-    }
-    
-    const activeGigForModal = activePaymentGigId ? gigs.find(g => g.id === activePaymentGigId) : null;
-
-    return (
-        <>
-            <div className="space-y-6 mt-8">
-                <h2 className="text-2xl font-bold tracking-tight">Gig Ledger</h2>
-                <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-                    {gigs.map((gig) => (
-                        <Card key={gig.id} className={`flex flex-col transition-colors ${gig.isFaulted ? 'bg-muted/30 border-dashed' : ''} ${editingGigId === gig.id ? 'ring-2 ring-primary' : ''}`}>
-                            <CardHeader>
-                                {editingGigId !== gig.id && (
-                                    <>
-                                        <div className="flex justify-between items-start">
-                                            <CardTitle className="truncate pr-4">{gig.clientName}</CardTitle>
-                                            <Badge variant="outline" className={getBadgeClass(gig.status)}>{gig.status}</Badge>
-                                        </div>
-                                        {gig.description && <CardDescription className="pt-1">{gig.description}</CardDescription>}
-                                        <CardDescription>
-                                            Due: {format(new Date(gig.dueDate), 'PPP')}
-                                        </CardDescription>
-                                    </>
-                                )}
-                            </CardHeader>
-                            <CardContent className="flex-grow space-y-3">
-                                {editingGigId === gig.id ? (
-                                    <div className="space-y-4">
-                                        {editError && (
-                                            <Alert variant="destructive">
-                                                <AlertCircle className="h-4 w-4" />
-                                                <AlertTitle>Update Error</AlertTitle>
-                                                <AlertDescription>{editError}</AlertDescription>
-                                            </Alert>
-                                        )}
-                                        <div className="space-y-2">
-                                            <Label htmlFor={`edit-client-${gig.id}`}>Client Name</Label>
-                                            <Input id={`edit-client-${gig.id}`} value={editClientName || ''} onChange={(e) => setEditClientName(e.target.value)} />
-                                        </div>
-                                        <div className="space-y-2">
-                                            <Label htmlFor={`edit-fee-${gig.id}`}>Total Fee</Label>
-                                            <Input id={`edit-fee-${gig.id}`} type="number" value={editTotalFee || ''} onChange={(e) => setEditTotalFee(e.target.value)} />
-                                        </div>
-                                        <div className="space-y-2">
-                                            <Label htmlFor={`edit-due-${gig.id}`}>Due Date</Label>
-                                            <Input id={`edit-due-${gig.id}`} type="date" value={editDueDate || ''} onChange={(e) => setEditDueDate(e.target.value)} />
-                                        </div>
-                                        <div className="space-y-2">
-                                            <Label htmlFor={`edit-desc-${gig.id}`}>Description (Optional)</Label>
-                                            <Textarea id={`edit-desc-${gig.id}`} value={editDescription || ''} onChange={(e) => setEditDescription(e.target.value)} />
-                                        </div>
-                                    </div>
-                                ) : (
-                                    <>
-                                        <div className="flex justify-between text-sm">
-                                            <span className="text-muted-foreground">Total Fee:</span>
-                                            <span className="font-mono">{formatUGX(gig.totalFee)}</span>
-                                        </div>
-                                        <div className="flex justify-between text-sm">
-                                            <span className="text-muted-foreground">Amount Paid:</span>
-                                            <span className="font-mono">{formatUGX(gig.amountPaid)}</span>
-                                        </div>
-                                        <div className="flex justify-between font-semibold">
-                                            <span className="text-muted-foreground">Balance:</span>
-                                            <span className="font-mono">{formatUGX(gig.remainingBalance)}</span>
-                                        </div>
-                                    </>
-                                )}
-                            </CardContent>
-                            <CardFooter className="flex items-center justify-between bg-black/5 dark:bg-black/20 py-3 px-6">
-                                {editingGigId === gig.id ? (
-                                    <div className="flex w-full justify-end gap-2">
-                                        <Button variant="ghost" onClick={handleCancelEdit} disabled={isSubmittingEdit}>Cancel</Button>
-                                        <Button onClick={handleUpdateGig} disabled={isSubmittingEdit}>
-                                            {isSubmittingEdit ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving...</> : 'Save'}
-                                        </Button>
-                                    </div>
-                                ) : (
-                                    <>
-                                        <div className="flex items-center space-x-2">
-                                            <Switch id={`fault-switch-${gig.id}`} checked={gig.isFaulted} onCheckedChange={() => handleToggle(gig.id, gig.isFaulted)} disabled={togglingId === gig.id} aria-label="Toggle faulted status" />
-                                            <Label htmlFor={`fault-switch-${gig.id}`} className="text-xs font-semibold">Faulted</Label>
-                                            {togglingId === gig.id && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
-                                        </div>
-                                        <div className="flex items-center gap-2">
-                                            {confirmDeleteId === gig.id ? (
-                                                <div className="flex items-center gap-2 text-sm">
-                                                    <span>Delete?</span>
-                                                    <Button variant="destructive" size="sm" onClick={() => handleDeleteGig(gig.id)} disabled={isDeleting}>{isDeleting ? <Loader2 className="h-4 w-4 animate-spin"/> : 'Yes'}</Button>
-                                                    <Button variant="ghost" size="sm" onClick={() => setConfirmDeleteId(null)} disabled={isDeleting}>No</Button>
-                                                </div>
-                                            ) : (
-                                                <>
-                                                    {gig.status !== 'paid' && !gig.isFaulted && <Button variant="outline" size="sm" onClick={() => handleOpenPaymentModal(gig.id)}>Record Payment</Button>}
-                                                    <Button variant="outline" size="sm" onClick={() => handleEditClick(gig)}>Edit</Button>
-                                                    {gig.payments.length === 0 && <Button variant="destructive" size="sm" onClick={() => setConfirmDeleteId(gig.id)}>Delete</Button>}
-                                                </>
-                                            )}
-                                        </div>
-                                    </>
-                                )}
-                            </CardFooter>
-                        </Card>
-                    ))}
-                </div>
-            </div>
-
-            <Dialog open={!!activePaymentGigId} onOpenChange={(isOpen) => { if (!isOpen) handleClosePaymentModal(); }}>
-                <DialogContent onEscapeKeyDown={handleClosePaymentModal} className="sm:max-w-[425px]">
-                    <DialogHeader>
-                        <DialogTitle>Record Payment for '{activeGigForModal?.clientName}'</DialogTitle>
-                        <DialogDescription>Enter payment details. This will also create an income entry.</DialogDescription>
-                    </DialogHeader>
-                    <form id="payment-form" onSubmit={handlePaymentSubmit} className="grid gap-4 py-4">
-                        {paymentFormError && (
-                            <Alert variant="destructive">
-                                <AlertCircle className="h-4 w-4" />
-                                <AlertTitle>Validation Error</AlertTitle>
-                                <AlertDescription>{paymentFormError}</AlertDescription>
-                            </Alert>
-                        )}
-                        <div className="grid grid-cols-4 items-center gap-4">
-                            <Label htmlFor="amount" className="text-right">Amount</Label>
-                            <Input id="amount" type="number" value={paymentAmount} onChange={(e) => setPaymentAmount(e.target.value)} className="col-span-3" placeholder="0.00" />
-                        </div>
-                        <div className="grid grid-cols-4 items-center gap-4">
-                            <Label htmlFor="date" className="text-right">Date</Label>
-                            <Input id="date" type="date" value={paymentDate} onChange={(e) => setPaymentDate(e.target.value)} className="col-span-3" />
-                        </div>
-                        <div className="grid grid-cols-4 items-center gap-4">
-                            <Label htmlFor="note" className="text-right">Note</Label>
-                            <Input id="note" value={paymentNote} onChange={(e) => setPaymentNote(e.target.value)} className="col-span-3" placeholder="(Optional)" />
-                        </div>
-                    </form>
-                    <DialogFooter>
-                        <Button type="button" variant="outline" onClick={handleClosePaymentModal} disabled={isSubmittingPayment}>Cancel</Button>
-                        <Button type="submit" form="payment-form" disabled={isSubmittingPayment}>
-                            {isSubmittingPayment ? (
-                                <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Submitting...</>
-                            ) : (
-                                'Submit Payment'
-                            )}
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
-        </>
     );
 }
 
@@ -736,7 +410,6 @@ export function DataEntryTabs() {
             <GigForm />
           </CardContent>
         </Card>
-        <GigsLedger />
       </TabsContent>
     </Tabs>
   );
