@@ -122,8 +122,8 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
     }
 
     const receivables = gigs
-      .filter(gig => gig.status !== 'paid' && gig.status !== 'faulted')
-      .reduce((sum, gig) => sum + gig.remainingBalance, 0);
+      .filter(gig => !gig.isFaulted && gig.status !== 'paid')
+      .reduce((sum, gig) => sum + (gig.remainingBalance || 0), 0);
 
     return { totalExpenses: total, tier1Total: t1, tier2Total: t2, tier3Total: t3, pendingReceivables: receivables };
   }, [expenses, gigs]);
