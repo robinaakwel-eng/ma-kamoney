@@ -4,18 +4,14 @@ import { useState } from 'react';
 import { z } from 'zod';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { format } from 'date-fns';
-import { CalendarIcon, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { useAuthContext } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
-import { cn } from '@/lib/utils';
 import { addExpense, addIncome, addGig } from '@/lib/actions';
 import { Button } from '@/components/ui/button';
-import { Calendar } from '@/components/ui/calendar';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
@@ -24,7 +20,7 @@ import type { ExpenseTier } from '@/types';
 // Schemas
 const expenseSchema = z.object({
   amount: z.coerce.number().positive({ message: 'Amount must be positive.' }),
-  date: z.date(),
+  date: z.coerce.date(),
   category: z.string().min(1, { message: 'Category is required.' }),
   tier: z.enum(['Tier 1 (Fixed)', 'Tier 2 (Discretionary)', 'Tier 3 (Investment/One-time)']),
   description: z.string().optional(),
@@ -32,7 +28,7 @@ const expenseSchema = z.object({
 
 const incomeSchema = z.object({
   amount: z.coerce.number().positive({ message: 'Amount must be positive.' }),
-  date: z.date(),
+  date: z.coerce.date(),
   source: z.string().min(1, { message: 'Source is required.' }),
   type: z.enum(['Gig Payout', 'Salary', 'Gift', 'Other']),
   notes: z.string().optional(),
@@ -41,7 +37,7 @@ const incomeSchema = z.object({
 const gigSchema = z.object({
   clientName: z.string().min(1, { message: 'Client name is required.' }),
   totalFee: z.coerce.number().positive({ message: 'Fee must be positive.' }),
-  dueDate: z.date(),
+  dueDate: z.coerce.date(),
   status: z.enum(['pending', 'in-progress', 'completed', 'paid', 'partial']),
   description: z.string().optional(),
 });
@@ -60,7 +56,7 @@ function ExpenseForm() {
   const form = useForm<z.infer<typeof expenseSchema>>({
     resolver: zodResolver(expenseSchema),
     defaultValues: {
-      amount: 0,
+      amount: '',
       date: new Date(),
       category: '',
       tier: 'Tier 2 (Discretionary)',
@@ -96,33 +92,31 @@ function ExpenseForm() {
           <FormField control={form.control} name="amount" render={({ field }) => (
             <FormItem>
               <FormLabel>Amount</FormLabel>
-              <FormControl><Input type="number" placeholder="0.00" {...field} /></FormControl>
+              <FormControl><Input type="number" placeholder="0.00" {...field} value={field.value ?? ''} /></FormControl>
               <FormMessage />
             </FormItem>
           )} />
-          <FormField control={form.control} name="date" render={({ field }) => (
-            <FormItem>
-              <FormLabel>Date</FormLabel>
-              <Popover>
-                <PopoverTrigger asChild>
-                  <FormControl>
-                    <Button variant="outline" className={cn('w-full pl-3 text-left font-normal', !field.value && 'text-muted-foreground')}>
-                      {field.value ? format(field.value, 'PPP') : <span>Pick a date</span>}
-                      <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
-                    </Button>
-                  </FormControl>
-                </PopoverTrigger>
-                <PopoverContent className="w-auto p-0" align="start">
-                  <Calendar mode="single" selected={field.value} onSelect={field.onChange} initialFocus />
-                </PopoverContent>
-              </Popover>
-              <FormMessage />
-            </FormItem>
-          )} />
+          <FormField
+            control={form.control}
+            name="date"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Date</FormLabel>
+                <FormControl>
+                  <Input
+                    type="date"
+                    {...field}
+                    value={field.value instanceof Date ? field.value.toISOString().split('T')[0] : typeof field.value === 'string' ? field.value : ''}
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
           <FormField control={form.control} name="category" render={({ field }) => (
             <FormItem>
               <FormLabel>Category</FormLabel>
-              <Select onValueChange={field.onChange} defaultValue={field.value}>
+              <Select onValueChange={field.onChange} value={field.value ?? ''}>
                 <FormControl><SelectTrigger><SelectValue placeholder="Select a category" /></SelectTrigger></FormControl>
                 <SelectContent>
                   {expenseCategories.map(cat => <SelectItem key={cat} value={cat}>{cat}</SelectItem>)}
@@ -134,7 +128,7 @@ function ExpenseForm() {
           <FormField control={form.control} name="tier" render={({ field }) => (
             <FormItem>
               <FormLabel>Expense Tier</FormLabel>
-              <Select onValueChange={field.onChange} defaultValue={field.value}>
+              <Select onValueChange={field.onChange} value={field.value ?? 'Tier 2 (Discretionary)'}>
                 <FormControl><SelectTrigger><SelectValue placeholder="Select a tier" /></SelectTrigger></FormControl>
                 <SelectContent>
                   <SelectItem value="Tier 1 (Fixed)">Tier 1 (Fixed)</SelectItem>
@@ -149,7 +143,7 @@ function ExpenseForm() {
         <FormField control={form.control} name="description" render={({ field }) => (
           <FormItem>
             <FormLabel>Description (Optional)</FormLabel>
-            <FormControl><Textarea placeholder="e.g., Weekly grocery run" {...field} /></FormControl>
+            <FormControl><Textarea placeholder="e.g., Weekly grocery run" {...field} value={field.value ?? ''} /></FormControl>
             <FormMessage />
           </FormItem>
         )} />
@@ -170,7 +164,7 @@ function IncomeForm() {
   const form = useForm<z.infer<typeof incomeSchema>>({
     resolver: zodResolver(incomeSchema),
     defaultValues: {
-      amount: 0,
+      amount: '',
       date: new Date(),
       source: '',
       type: 'Gig Payout',
@@ -203,40 +197,38 @@ function IncomeForm() {
             <FormField control={form.control} name="amount" render={({ field }) => (
               <FormItem>
                 <FormLabel>Amount</FormLabel>
-                <FormControl><Input type="number" placeholder="0.00" {...field} /></FormControl>
+                <FormControl><Input type="number" placeholder="0.00" {...field} value={field.value ?? ''} /></FormControl>
                 <FormMessage />
               </FormItem>
             )} />
-            <FormField control={form.control} name="date" render={({ field }) => (
-              <FormItem>
-                <FormLabel>Date Received</FormLabel>
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <FormControl>
-                      <Button variant="outline" className={cn('w-full pl-3 text-left font-normal', !field.value && 'text-muted-foreground')}>
-                        {field.value ? format(field.value, 'PPP') : <span>Pick a date</span>}
-                        <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
-                      </Button>
-                    </FormControl>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-auto p-0" align="start">
-                    <Calendar mode="single" selected={field.value} onSelect={field.onChange} initialFocus />
-                  </PopoverContent>
-                </Popover>
-                <FormMessage />
-              </FormItem>
-            )} />
+            <FormField
+              control={form.control}
+              name="date"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Date Received</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="date"
+                      {...field}
+                      value={field.value instanceof Date ? field.value.toISOString().split('T')[0] : typeof field.value === 'string' ? field.value : ''}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
             <FormField control={form.control} name="source" render={({ field }) => (
               <FormItem>
                 <FormLabel>Source</FormLabel>
-                <FormControl><Input placeholder="e.g., MTN Mobile Money" {...field} /></FormControl>
+                <FormControl><Input placeholder="e.g., MTN Mobile Money" {...field} value={field.value ?? ''} /></FormControl>
                 <FormMessage />
               </FormItem>
             )} />
             <FormField control={form.control} name="type" render={({ field }) => (
             <FormItem>
                 <FormLabel>Income Type</FormLabel>
-                <Select onValueChange={field.onChange} defaultValue={field.value}>
+                <Select onValueChange={field.onChange} value={field.value ?? 'Gig Payout'}>
                 <FormControl><SelectTrigger><SelectValue placeholder="Select a type" /></SelectTrigger></FormControl>
                 <SelectContent>
                     <SelectItem value="Gig Payout">Gig Payout</SelectItem>
@@ -252,7 +244,7 @@ function IncomeForm() {
         <FormField control={form.control} name="notes" render={({ field }) => (
           <FormItem>
             <FormLabel>Notes (Optional)</FormLabel>
-            <FormControl><Textarea placeholder="e.g., Payment for project X" {...field} /></FormControl>
+            <FormControl><Textarea placeholder="e.g., Payment for project X" {...field} value={field.value ?? ''} /></FormControl>
             <FormMessage />
           </FormItem>
         )} />
@@ -274,7 +266,7 @@ function GigForm() {
       resolver: zodResolver(gigSchema),
       defaultValues: {
         clientName: '',
-        totalFee: 0,
+        totalFee: '',
         dueDate: new Date(),
         status: 'pending',
         description: '',
@@ -306,40 +298,38 @@ function GigForm() {
                 <FormField control={form.control} name="clientName" render={({ field }) => (
                   <FormItem>
                     <FormLabel>Client Name</FormLabel>
-                    <FormControl><Input placeholder="e.g., Acme Corp" {...field} /></FormControl>
+                    <FormControl><Input placeholder="e.g., Acme Corp" {...field} value={field.value ?? ''} /></FormControl>
                     <FormMessage />
                   </FormItem>
                 )} />
                 <FormField control={form.control} name="totalFee" render={({ field }) => (
                   <FormItem>
                     <FormLabel>Total Fee Owed</FormLabel>
-                    <FormControl><Input type="number" placeholder="0.00" {...field} /></FormControl>
+                    <FormControl><Input type="number" placeholder="0.00" {...field} value={field.value ?? ''} /></FormControl>
                     <FormMessage />
                   </FormItem>
                 )} />
-                <FormField control={form.control} name="dueDate" render={({ field }) => (
-                <FormItem>
-                    <FormLabel>Due Date</FormLabel>
-                    <Popover>
-                    <PopoverTrigger asChild>
+                <FormField
+                  control={form.control}
+                  name="dueDate"
+                  render={({ field }) => (
+                    <FormItem>
+                        <FormLabel>Due Date</FormLabel>
                         <FormControl>
-                        <Button variant="outline" className={cn('w-full pl-3 text-left font-normal', !field.value && 'text-muted-foreground')}>
-                            {field.value ? format(field.value, 'PPP') : <span>Pick a date</span>}
-                            <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
-                        </Button>
+                          <Input
+                            type="date"
+                            {...field}
+                            value={field.value instanceof Date ? field.value.toISOString().split('T')[0] : typeof field.value === 'string' ? field.value : ''}
+                          />
                         </FormControl>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-auto p-0" align="start">
-                        <Calendar mode="single" selected={field.value} onSelect={field.onChange} initialFocus />
-                    </PopoverContent>
-                    </Popover>
-                    <FormMessage />
-                </FormItem>
-                )} />
+                        <FormMessage />
+                    </FormItem>
+                  )}
+                />
                 <FormField control={form.control} name="status" render={({ field }) => (
                 <FormItem>
                     <FormLabel>Status</FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                    <Select onValueChange={field.onChange} value={field.value ?? 'pending'}>
                     <FormControl><SelectTrigger><SelectValue placeholder="Select a status" /></SelectTrigger></FormControl>
                     <SelectContent>
                         <SelectItem value="pending">Pending</SelectItem>
@@ -356,7 +346,7 @@ function GigForm() {
              <FormField control={form.control} name="description" render={({ field }) => (
               <FormItem>
                 <FormLabel>Description (Optional)</FormLabel>
-                <FormControl><Textarea placeholder="e.g., Design and build a new landing page" {...field} /></FormControl>
+                <FormControl><Textarea placeholder="e.g., Design and build a new landing page" {...field} value={field.value ?? ''} /></FormControl>
                 <FormMessage />
               </FormItem>
             )} />
