@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { format } from 'date-fns';
 import { useAuthContext } from '@/contexts/AuthContext';
 import { useFinancials } from '@/contexts/FinancialContext';
+import { useToast } from '@/hooks/use-toast';
 import { FullScreenLoader } from '@/components/shared/FullScreenLoader';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
