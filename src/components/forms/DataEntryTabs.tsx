@@ -44,10 +44,10 @@ const incomeSchema = z.object({
 
 const gigSchema = z.object({
   clientName: z.string().min(1, { message: 'Client name is required.' }),
+  description: z.string().optional(),
   totalFee: z.coerce.number().positive({ message: 'Fee must be positive.' }),
   dueDate: z.coerce.date(),
   status: z.enum(['pending', 'in-progress', 'completed', 'paid', 'partial']),
-  description: z.string().optional(),
 });
 
 const expenseCategories = [
@@ -274,10 +274,10 @@ function GigForm() {
       resolver: zodResolver(gigSchema),
       defaultValues: {
         clientName: '',
+        description: '',
         totalFee: '' as any,
         dueDate: new Date(),
         status: 'pending',
-        description: '',
       },
     });
   
@@ -353,8 +353,8 @@ function GigForm() {
             </div>
              <FormField control={form.control} name="description" render={({ field }) => (
               <FormItem>
-                <FormLabel>Description (Optional)</FormLabel>
-                <FormControl><Textarea placeholder="e.g., Design and build a new landing page" {...field} value={field.value ?? ''} /></FormControl>
+                <FormLabel>Gig Description / Sub-heading (Optional)</FormLabel>
+                <FormControl><Textarea placeholder="e.g., Q3 Marketing Campaign" {...field} value={field.value ?? ''} /></FormControl>
                 <FormMessage />
               </FormItem>
             )} />
@@ -504,6 +504,7 @@ function GigsLedger() {
                                     <CardTitle className="truncate pr-4">{gig.clientName}</CardTitle>
                                     <Badge variant="outline" className={getBadgeClass(gig.status)}>{gig.status}</Badge>
                                 </div>
+                                {gig.description && <CardDescription className="pt-1">{gig.description}</CardDescription>}
                                 <CardDescription>
                                     Due: {format(new Date(gig.dueDate), 'PPP')}
                                 </CardDescription>

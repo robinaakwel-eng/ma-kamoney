@@ -13,6 +13,15 @@ const formatUGX = (amount: number) => {
   return `UGX ${amount.toLocaleString('en-US')}`;
 };
 
+const formatDate = (iso: string) => {
+  if (!iso || typeof iso !== 'string') return '';
+  try {
+    return new Date(iso).toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" });
+  } catch (e) {
+    return '';
+  }
+};
+
 interface MetricCardProps {
   title: string;
   value: string;
@@ -107,7 +116,9 @@ export default function DashboardPage() {
                   <li key={gig.id} className="flex items-center justify-between">
                     <div>
                       <p className="font-semibold">{gig.clientName}</p>
-                      <p className="text-sm text-muted-foreground">Due: {format(new Date(gig.dueDate), 'PPP')}</p>
+                      <p className="text-sm text-muted-foreground">
+                        {gig.description && `${gig.description} • `}Due: {formatDate(gig.dueDate)}
+                      </p>
                     </div>
                     <p className="font-semibold">{formatUGX(gig.remainingBalance)}</p>
                   </li>

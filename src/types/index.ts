@@ -37,7 +37,7 @@ export type Gig = {
   id: string;
   userId: string;
   clientName: string;
-  description: string;
+  description?: string;
   dueDate: string; // ISO 8601 string
   totalFee: number;
   status: 'pending' | 'partial' | 'paid' | 'faulted'; // Calculated status

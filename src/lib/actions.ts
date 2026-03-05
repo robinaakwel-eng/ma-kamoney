@@ -6,7 +6,7 @@ import type { Expense, Income, Gig } from '@/types';
 
 type ExpenseData = Omit<Expense, 'id' | 'userId' | 'createdAt' | 'updatedAt'>;
 type IncomeData = Omit<Income, 'id' | 'userId' | 'createdAt' | 'updatedAt'>;
-type GigData = Omit<Gig, 'id' | 'userId' | 'createdAt' | 'updatedAt' | 'payments' | 'amountPaid' | 'remainingBalance'>;
+type GigData = Omit<Gig, 'id' | 'userId' | 'createdAt' | 'updatedAt' | 'payments' | 'amountPaid' | 'remainingBalance' | 'isFaulted'>;
 
 
 export async function addExpense(userId: string, data: ExpenseData) {
@@ -45,8 +45,11 @@ export async function addGig(userId: string, data: GigData) {
   const gigsCol = collection(db, `users/${userId}/gigs`);
   const newGig = {
     userId,
-    ...data,
-    totalFee: Number(data.totalFee) || 0, // Ensure totalFee is a number
+    clientName: data.clientName,
+    dueDate: data.dueDate,
+    totalFee: Number(data.totalFee) || 0,
+    status: data.status,
+    description: data.description ?? "",
     payments: [], // Initialize with empty payments ledger
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
