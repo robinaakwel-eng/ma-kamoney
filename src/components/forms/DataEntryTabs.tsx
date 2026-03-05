@@ -1,10 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { z } from 'zod';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Loader2 } from 'lucide-react';
+import { Loader2, AlertCircle } from 'lucide-react';
 import { useAuthContext } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import { addExpense, addIncome, addGig } from '@/lib/actions';
@@ -21,6 +21,9 @@ import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { format } from 'date-fns';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { sanitizeAmount } from '@/lib/sanitizers';
 
 // Schemas
 const expenseSchema = z.object({
@@ -61,7 +64,7 @@ function ExpenseForm() {
   const form = useForm<z.infer<typeof expenseSchema>>({
     resolver: zodResolver(expenseSchema),
     defaultValues: {
-      amount: '',
+      amount: '' as any,
       date: new Date(),
       category: '',
       tier: 'Tier 2 (Discretionary)',
@@ -169,7 +172,7 @@ function IncomeForm() {
   const form = useForm<z.infer<typeof incomeSchema>>({
     resolver: zodResolver(incomeSchema),
     defaultValues: {
-      amount: '',
+      amount: '' as any,
       date: new Date(),
       source: '',
       type: 'Gig Payout',
@@ -271,7 +274,7 @@ function GigForm() {
       resolver: zodResolver(gigSchema),
       defaultValues: {
         clientName: '',
-        totalFee: '',
+        totalFee: '' as any,
         dueDate: new Date(),
         status: 'pending',
         description: '',
@@ -369,8 +372,89 @@ const formatUGX = (amount: number) => {
 };
 
 function GigsLedger() {
-    const { gigs, toggleGigFaultStatus, isLoadingFinancials } = useFinancials();
+    const { gigs, toggleGigFaultStatus, isLoadingFinancials, recordGigPayment } = useFinancials();
     const [togglingId, setTogglingId] = useState<string | null>(null);
+
+    // Payment Modal State
+    const [activePaymentGigId, setActivePaymentGigId] = useState<string | null>(null);
+    const [paymentAmount, setPaymentAmount] = useState('');
+    const [paymentNote, setPaymentNote] = useState('');
+    const [paymentFormError, setPaymentFormError] = useState<string | null>(null);
+    const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
+    
+    const getLocalToday = () => {
+       const d = new Date();
+       const yyyy = d.getFullYear();
+       const mm = String(d.getMonth() + 1).padStart(2, "0");
+       const dd = String(d.getDate()).padStart(2, "0");
+       return `${yyyy}-${mm}-${dd}`;
+    };
+    const [paymentDate, setPaymentDate] = useState(getLocalToday());
+
+    const resetPaymentForm = () => {
+        setPaymentAmount('');
+        setPaymentNote('');
+        setPaymentDate(getLocalToday());
+        setPaymentFormError(null);
+        setIsSubmittingPayment(false);
+    };
+    
+    const handleOpenPaymentModal = (gigId: string) => {
+        resetPaymentForm();
+        setActivePaymentGigId(gigId);
+    };
+
+    const handleClosePaymentModal = () => {
+        setActivePaymentGigId(null);
+    };
+
+    const handlePaymentSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!activePaymentGigId) return;
+
+        const safeAmount = sanitizeAmount(paymentAmount);
+        if (safeAmount <= 0) {
+            setPaymentFormError("Please enter a valid amount greater than zero.");
+            return;
+        }
+
+        setPaymentFormError(null);
+        setIsSubmittingPayment(true);
+
+        const activeGig = gigs.find(g => g.id === activePaymentGigId);
+        if (!activeGig) {
+            setPaymentFormError("Could not find the specified gig.");
+            setIsSubmittingPayment(false);
+            return;
+        }
+
+        try {
+            await recordGigPayment(activePaymentGigId, activeGig.clientName, safeAmount, paymentDate, paymentNote);
+            handleClosePaymentModal();
+        } catch (error) {
+            console.error("Failed to record payment", error);
+            setPaymentFormError((error as Error).message || "Failed to submit payment. Please try again.");
+        } finally {
+            setIsSubmittingPayment(false);
+        }
+    };
+
+    useEffect(() => {
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                handleClosePaymentModal();
+            }
+        };
+
+        if (activePaymentGigId) {
+            document.addEventListener('keydown', handleKeyDown);
+        }
+
+        return () => {
+            document.removeEventListener('keydown', handleKeyDown);
+        };
+    }, [activePaymentGigId]);
+
 
     const handleToggle = async (gigId: string, isCurrentlyFaulted: boolean) => {
         setTogglingId(gigId);
@@ -405,53 +489,104 @@ function GigsLedger() {
                 return 'bg-secondary text-secondary-foreground border-border';
         }
     }
+    
+    const activeGigForModal = activePaymentGigId ? gigs.find(g => g.id === activePaymentGigId) : null;
 
     return (
-        <div className="space-y-6 mt-8">
-            <h2 className="text-2xl font-bold tracking-tight">Gig Ledger</h2>
-            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-                {gigs.map((gig) => (
-                    <Card key={gig.id} className={`flex flex-col transition-colors ${gig.isFaulted ? 'bg-muted/30 border-dashed' : ''}`}>
-                        <CardHeader>
-                            <div className="flex justify-between items-start">
-                                <CardTitle className="truncate pr-4">{gig.clientName}</CardTitle>
-                                <Badge variant="outline" className={getBadgeClass(gig.status)}>{gig.status}</Badge>
-                            </div>
-                            <CardDescription>
-                                Due: {format(new Date(gig.dueDate), 'PPP')}
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent className="flex-grow space-y-3">
-                             <div className="flex justify-between text-sm">
-                                <span className="text-muted-foreground">Total Fee:</span>
-                                <span className="font-mono">{formatUGX(gig.totalFee)}</span>
-                            </div>
-                            <div className="flex justify-between text-sm">
-                                <span className="text-muted-foreground">Amount Paid:</span>
-                                <span className="font-mono">{formatUGX(gig.amountPaid)}</span>
-                            </div>
-                             <div className="flex justify-between font-semibold">
-                                <span className="text-muted-foreground">Balance:</span>
-                                <span className="font-mono">{formatUGX(gig.remainingBalance)}</span>
-                            </div>
-                        </CardContent>
-                        <CardFooter className="flex items-center justify-between bg-black/5 dark:bg-black/20 py-3 px-6">
-                             <div className="flex items-center space-x-2">
-                                <Switch
-                                    id={`fault-switch-${gig.id}`}
-                                    checked={gig.isFaulted}
-                                    onCheckedChange={() => handleToggle(gig.id, gig.isFaulted)}
-                                    disabled={togglingId === gig.id}
-                                    aria-label="Toggle faulted status"
-                                />
-                                <Label htmlFor={`fault-switch-${gig.id}`} className="text-xs font-semibold">Mark as Faulted</Label>
-                            </div>
-                             {togglingId === gig.id && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
-                        </CardFooter>
-                    </Card>
-                ))}
+        <>
+            <div className="space-y-6 mt-8">
+                <h2 className="text-2xl font-bold tracking-tight">Gig Ledger</h2>
+                <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                    {gigs.map((gig) => (
+                        <Card key={gig.id} className={`flex flex-col transition-colors ${gig.isFaulted ? 'bg-muted/30 border-dashed' : ''}`}>
+                            <CardHeader>
+                                <div className="flex justify-between items-start">
+                                    <CardTitle className="truncate pr-4">{gig.clientName}</CardTitle>
+                                    <Badge variant="outline" className={getBadgeClass(gig.status)}>{gig.status}</Badge>
+                                </div>
+                                <CardDescription>
+                                    Due: {format(new Date(gig.dueDate), 'PPP')}
+                                </CardDescription>
+                            </CardHeader>
+                            <CardContent className="flex-grow space-y-3">
+                                <div className="flex justify-between text-sm">
+                                    <span className="text-muted-foreground">Total Fee:</span>
+                                    <span className="font-mono">{formatUGX(gig.totalFee)}</span>
+                                </div>
+                                <div className="flex justify-between text-sm">
+                                    <span className="text-muted-foreground">Amount Paid:</span>
+                                    <span className="font-mono">{formatUGX(gig.amountPaid)}</span>
+                                </div>
+                                <div className="flex justify-between font-semibold">
+                                    <span className="text-muted-foreground">Balance:</span>
+                                    <span className="font-mono">{formatUGX(gig.remainingBalance)}</span>
+                                </div>
+                            </CardContent>
+                            <CardFooter className="flex items-center justify-between bg-black/5 dark:bg-black/20 py-3 px-6">
+                                <div className="flex items-center space-x-2">
+                                    <Switch
+                                        id={`fault-switch-${gig.id}`}
+                                        checked={gig.isFaulted}
+                                        onCheckedChange={() => handleToggle(gig.id, gig.isFaulted)}
+                                        disabled={togglingId === gig.id}
+                                        aria-label="Toggle faulted status"
+                                    />
+                                    <Label htmlFor={`fault-switch-${gig.id}`} className="text-xs font-semibold">Mark as Faulted</Label>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    {togglingId === gig.id && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+                                    {gig.status !== 'paid' && !gig.isFaulted && (
+                                        <Button variant="outline" size="sm" onClick={() => handleOpenPaymentModal(gig.id)}>
+                                            Record Payment
+                                        </Button>
+                                    )}
+                                </div>
+                            </CardFooter>
+                        </Card>
+                    ))}
+                </div>
             </div>
-        </div>
+
+            <Dialog open={!!activePaymentGigId} onOpenChange={(isOpen) => { if (!isOpen) handleClosePaymentModal(); }}>
+                <DialogContent onEscapeKeyDown={handleClosePaymentModal} className="sm:max-w-[425px]">
+                    <DialogHeader>
+                        <DialogTitle>Record Payment for '{activeGigForModal?.clientName}'</DialogTitle>
+                        <DialogDescription>Enter payment details. This will also create an income entry.</DialogDescription>
+                    </DialogHeader>
+                    <form id="payment-form" onSubmit={handlePaymentSubmit} className="grid gap-4 py-4">
+                        {paymentFormError && (
+                            <Alert variant="destructive">
+                                <AlertCircle className="h-4 w-4" />
+                                <AlertTitle>Validation Error</AlertTitle>
+                                <AlertDescription>{paymentFormError}</AlertDescription>
+                            </Alert>
+                        )}
+                        <div className="grid grid-cols-4 items-center gap-4">
+                            <Label htmlFor="amount" className="text-right">Amount</Label>
+                            <Input id="amount" type="number" value={paymentAmount} onChange={(e) => setPaymentAmount(e.target.value)} className="col-span-3" placeholder="0.00" />
+                        </div>
+                        <div className="grid grid-cols-4 items-center gap-4">
+                            <Label htmlFor="date" className="text-right">Date</Label>
+                            <Input id="date" type="date" value={paymentDate} onChange={(e) => setPaymentDate(e.target.value)} className="col-span-3" />
+                        </div>
+                        <div className="grid grid-cols-4 items-center gap-4">
+                            <Label htmlFor="note" className="text-right">Note</Label>
+                            <Input id="note" value={paymentNote} onChange={(e) => setPaymentNote(e.target.value)} className="col-span-3" placeholder="(Optional)" />
+                        </div>
+                    </form>
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={handleClosePaymentModal} disabled={isSubmittingPayment}>Cancel</Button>
+                        <Button type="submit" form="payment-form" disabled={isSubmittingPayment}>
+                            {isSubmittingPayment ? (
+                                <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Submitting...</>
+                            ) : (
+                                'Submit Payment'
+                            )}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+        </>
     );
 }
 
