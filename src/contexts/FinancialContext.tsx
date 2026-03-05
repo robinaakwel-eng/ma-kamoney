@@ -1,7 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, ReactNode, useMemo, useCallback } from 'react';
-import { collection, onSnapshot, Timestamp, Unsubscribe, DocumentData, QueryDocumentSnapshot, writeBatch, doc, arrayUnion, updateDoc } from 'firebase/firestore';
+import { collection, onSnapshot, Timestamp, Unsubscribe, DocumentData, QueryDocumentSnapshot, writeBatch, doc, arrayUnion, updateDoc, deleteDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuthContext } from './AuthContext';
 import { sanitizeAmount, sanitizeDate, sanitizeString, sanitizeTier } from '@/lib/sanitizers';
@@ -91,6 +91,8 @@ interface FinancialContextType {
   pendingReceivables: number;
   recordGigPayment: (gigId: string, gigName: string, amount: number, date: string, note?: string) => Promise<void>;
   toggleGigFaultStatus: (gigId: string, isCurrentlyFaulted: boolean) => Promise<void>;
+  updateGig: (gigId: string, updates: Partial<Pick<Gig, 'clientName' | 'description' | 'totalFee' | 'dueDate'>>) => Promise<void>;
+  deleteGig: (gigId: string) => Promise<void>;
 }
 
 const FinancialContext = createContext<FinancialContextType | undefined>(undefined);
@@ -106,49 +108,27 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
   const isLoadingFinancials = useMemo(() => Object.values(loading).some(Boolean), [loading]);
 
   const { totalExpenses, tier1Total, tier2Total, tier3Total, pendingReceivables } = useMemo(() => {
-    let total = 0;
-    let t1 = 0;
-    let t2 = 0;
-    let t3 = 0;
-
+    let total = 0, t1 = 0, t2 = 0, t3 = 0;
     for (const expense of expenses) {
       total += expense.amount;
-      if (expense.tier === 'Tier 1 (Fixed)') {
-        t1 += expense.amount;
-      } else if (expense.tier === 'Tier 2 (Discretionary)') {
-        t2 += expense.amount;
-      } else if (expense.tier === 'Tier 3 (Investment/One-time)') {
-        t3 += expense.amount;
-      }
+      if (expense.tier === 'Tier 1 (Fixed)') t1 += expense.amount;
+      else if (expense.tier === 'Tier 2 (Discretionary)') t2 += expense.amount;
+      else if (expense.tier === 'Tier 3 (Investment/One-time)') t3 += expense.amount;
     }
-
     const receivables = gigs
       .filter(gig => !gig.isFaulted && gig.status !== 'paid')
       .reduce((sum, gig) => sum + (gig.remainingBalance || 0), 0);
-
     return { totalExpenses: total, tier1Total: t1, tier2Total: t2, tier3Total: t3, pendingReceivables: receivables };
   }, [expenses, gigs]);
 
   const recordGigPayment = useCallback(async (gigId: string, gigName: string, amount: number, date: string, note?: string) => {
-    if (!user?.uid) {
-        toast({ variant: "destructive", title: "Authentication Error", description: "You must be signed in." });
-        throw new Error("User not authenticated.");
-    }
-
+    if (!user?.uid) throw new Error("User not authenticated.");
     const targetGig = gigs.find(g => g.id === gigId);
-    if (targetGig?.isFaulted) {
-      toast({ variant: "destructive", title: "Action Blocked", description: "Cannot record payment on a faulted gig. Un-fault it first." });
-      throw new Error("Cannot record payment on a faulted gig. Un-fault it first.");
-    }
-
+    if (targetGig?.isFaulted) throw new Error("Cannot record payment on a faulted gig. Un-fault it first.");
     const safeAmount = sanitizeAmount(amount);
-    if (safeAmount <= 0) {
-        toast({ variant: "destructive", title: "Invalid Amount", description: "Payment amount must be positive." });
-        throw new Error("Payment amount must be positive");
-    }
-
+    if (safeAmount <= 0) throw new Error("Payment amount must be positive");
+    
     const batch = writeBatch(db);
-
     const gigRef = doc(db, `users/${user.uid}/gigs`, gigId);
     batch.update(gigRef, {
         payments: arrayUnion({
@@ -158,7 +138,6 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
             note: sanitizeString(note),
         })
     });
-
     const incomeColRef = collection(db, `users/${user.uid}/income`);
     const newIncomeRef = doc(incomeColRef);
     batch.set(newIncomeRef, {
@@ -171,111 +150,91 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
     });
-    
     try {
         await batch.commit();
-        toast({
-            title: "Payment Recorded",
-            description: `Payment for ${gigName} has been successfully recorded.`,
-        });
+        toast({ title: "Payment Recorded", description: `Payment for ${gigName} has been successfully recorded.` });
     } catch (e: any) {
         console.error("Error recording payment:", e);
-        toast({
-            variant: "destructive",
-            title: "Error",
-            description: `Failed to record payment: ${e.message}`,
-        });
+        toast({ variant: "destructive", title: "Error", description: `Failed to record payment: ${e.message}` });
         throw e;
     }
   }, [user, gigs, toast]);
 
   const toggleGigFaultStatus = useCallback(async (gigId: string, isCurrentlyFaulted: boolean) => {
-    if (!user?.uid) {
-        throw new Error("User not authenticated to perform this action.");
-    }
+    if (!user?.uid) throw new Error("User not authenticated to perform this action.");
     const gigRef = doc(db, `users/${user.uid}/gigs`, gigId);
     try {
-        await updateDoc(gigRef, { isFaulted: !isCurrentlyFaulted });
-        toast({
-          title: "Gig Status Updated",
-          description: `The gig has been marked as ${!isCurrentlyFaulted ? 'faulted' : 'active'}.`
-        });
+        await updateDoc(gigRef, { isFaulted: !isCurrentlyFaulted, updatedAt: new Date().toISOString() });
+        toast({ title: "Gig Status Updated", description: `The gig has been marked as ${!isCurrentlyFaulted ? 'faulted' : 'active'}.` });
     } catch (err) {
         console.error("[Financial] toggleGigFaultStatus failed:", err);
-        toast({
-          variant: "destructive",
-          title: "Update Failed",
-          description: "Could not update gig status. Please try again."
-        });
+        toast({ variant: "destructive", title: "Update Failed", description: "Could not update gig status. Please try again." });
         throw err;
     }
   }, [user, toast]);
 
+  const updateGig = useCallback(async (gigId: string, updates: Partial<Pick<Gig, 'clientName' | 'description' | 'totalFee' | 'dueDate'>>) => {
+    if (!user?.uid) throw new Error("User not authenticated.");
+    const gigToUpdate = gigs.find(g => g.id === gigId);
+    if (!gigToUpdate) throw new Error("Gig not found.");
+
+    const sanitizedUpdates: { [key: string]: any } = {};
+    if (updates.clientName !== undefined) sanitizedUpdates.clientName = sanitizeString(updates.clientName);
+    if (updates.description !== undefined) sanitizedUpdates.description = sanitizeString(updates.description);
+    if (updates.dueDate !== undefined) sanitizedUpdates.dueDate = sanitizeDate(updates.dueDate);
+    if (updates.totalFee !== undefined) {
+        const sanitizedTotalFee = sanitizeAmount(updates.totalFee);
+        if (sanitizedTotalFee < gigToUpdate.amountPaid) throw new Error("New total fee cannot be less than the amount already paid.");
+        sanitizedUpdates.totalFee = sanitizedTotalFee;
+    }
+    if (Object.keys(sanitizedUpdates).length === 0) return;
+    sanitizedUpdates.updatedAt = new Date().toISOString();
+    
+    const gigRef = doc(db, `users/${user.uid}/gigs`, gigId);
+    try {
+        await updateDoc(gigRef, sanitizedUpdates);
+        toast({ title: "Gig Updated", description: "The gig details have been successfully updated." });
+    } catch (err) {
+        console.error("[Financial] updateGig failed:", err);
+        toast({ variant: "destructive", title: "Update Failed", description: "Could not update the gig. Please try again." });
+        throw err;
+    }
+  }, [user, gigs, toast]);
+
+  const deleteGig = useCallback(async (gigId: string) => {
+    if (!user?.uid) throw new Error("User not authenticated.");
+    const gigToDelete = gigs.find(g => g.id === gigId);
+    if (gigToDelete && gigToDelete.payments.length > 0) throw new Error("Cannot delete a gig with recorded payments. Use 'Faulted' instead.");
+    
+    const gigRef = doc(db, `users/${user.uid}/gigs`, gigId);
+    try {
+        await deleteDoc(gigRef);
+        toast({ title: "Gig Deleted", description: "The gig has been permanently deleted." });
+    } catch (err) {
+        console.error("[Financial] deleteGig failed:", err);
+        toast({ variant: "destructive", title: "Deletion Failed", description: "Could not delete the gig." });
+        throw err;
+    }
+  }, [user, gigs, toast]);
 
   useEffect(() => {
     if (!user?.uid || !db) {
-      setExpenses([]);
-      setIncome([]);
-      setGigs([]);
+      setExpenses([]); setIncome([]); setGigs([]);
       setLoading({ expenses: false, income: false, gigs: false });
       return;
     }
-
     setLoading({ expenses: true, income: true, gigs: true });
-
-    const expensesUnsub = onSnapshot(collection(db, `users/${user.uid}/expenses`), 
-      (snap) => {
-        setExpenses(snap.docs.map(toExpense));
-        setLoading(prev => ({...prev, expenses: false}));
-      },
-      (err) => {
-        console.error("Expenses snapshot error:", err);
-        setLoading(prev => ({...prev, expenses: false}));
-      }
-    );
-
-    const incomeUnsub = onSnapshot(collection(db, `users/${user.uid}/income`),
-      (snap) => {
-        setIncome(snap.docs.map(toIncome));
-        setLoading(prev => ({...prev, income: false}));
-      },
-      (err) => {
-        console.error("Income snapshot error:", err);
-        setLoading(prev => ({...prev, income: false}));
-      }
-    );
-      
-    const gigsUnsub = onSnapshot(collection(db, `users/${user.uid}/gigs`),
-      (snap) => {
-        setGigs(snap.docs.map(toGig));
-        setLoading(prev => ({...prev, gigs: false}));
-      },
-      (err) => {
-        console.error("Gigs snapshot error:", err);
-        setLoading(prev => ({...prev, gigs: false}));
-      }
-    );
-    
-    return () => {
-      expensesUnsub();
-      incomeUnsub();
-      gigsUnsub();
-    };
+    const unsubExpenses = onSnapshot(collection(db, `users/${user.uid}/expenses`), (snap) => { setExpenses(snap.docs.map(toExpense)); setLoading(p=>({...p, expenses: false})); }, (err) => { console.error(err); setLoading(p=>({...p, expenses: false})); });
+    const unsubIncome = onSnapshot(collection(db, `users/${user.uid}/income`), (snap) => { setIncome(snap.docs.map(toIncome)); setLoading(p=>({...p, income: false})); }, (err) => { console.error(err); setLoading(p=>({...p, income: false})); });
+    const unsubGigs = onSnapshot(collection(db, `users/${user.uid}/gigs`), (snap) => { setGigs(snap.docs.map(toGig)); setLoading(p=>({...p, gigs: false})); }, (err) => { console.error(err); setLoading(p=>({...p, gigs: false})); });
+    return () => { unsubExpenses(); unsubIncome(); unsubGigs(); };
   }, [user?.uid]);
 
   const value = useMemo(() => ({
-    expenses,
-    income,
-    gigs,
-    isLoadingFinancials,
-    totalExpenses,
-    tier1Total,
-    tier2Total,
-    tier3Total,
-    pendingReceivables,
-    recordGigPayment,
-    toggleGigFaultStatus,
-  }), [expenses, income, gigs, isLoadingFinancials, totalExpenses, tier1Total, tier2Total, tier3Total, pendingReceivables, recordGigPayment, toggleGigFaultStatus]);
+    expenses, income, gigs, isLoadingFinancials,
+    totalExpenses, tier1Total, tier2Total, tier3Total, pendingReceivables,
+    recordGigPayment, toggleGigFaultStatus, updateGig, deleteGig,
+  }), [expenses, income, gigs, isLoadingFinancials, totalExpenses, tier1Total, tier2Total, tier3Total, pendingReceivables, recordGigPayment, toggleGigFaultStatus, updateGig, deleteGig]);
 
   return (
     <FinancialContext.Provider value={value}>
@@ -286,8 +245,6 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
 
 export const useFinancials = () => {
   const context = useContext(FinancialContext);
-  if (context === undefined) {
-    throw new Error('useFinancials must be used within a FinancialProvider');
-  }
+  if (context === undefined) throw new Error('useFinancials must be used within a FinancialProvider');
   return context;
 };
