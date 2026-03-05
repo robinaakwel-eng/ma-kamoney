@@ -38,25 +38,26 @@ const toGig = (doc: QueryDocumentSnapshot<DocumentData>): Gig => {
   const data = doc.data();
   const isFaulted = data.isFaulted === true;
   
-  const rawPayments = Array.isArray(data.payments) ? data.payments : [];
-  const sanitizedPayments: Payment[] = rawPayments.map((p: any) => ({
-    id: sanitizeString(p.id),
-    amount: sanitizeAmount(p.amount),
-    date: sanitizeDate(p.date),
-    note: sanitizeString(p.note),
-  }));
+  const paymentsArray: Payment[] = Array.isArray(data.payments)
+    ? data.payments.map((p: any) => ({
+        id: sanitizeString(p.id) || crypto.randomUUID(),
+        amount: sanitizeAmount(p.amount),
+        date: sanitizeDate(p.date),
+        note: sanitizeString(p.note),
+      }))
+    : [];
 
   const totalFee = sanitizeAmount(data.totalFee);
-  const amountPaid = sanitizedPayments.reduce((sum, p) => sum + p.amount, 0);
+  const calculatedAmountPaid = paymentsArray.reduce((sum, p) => sum + p.amount, 0);
   
-  const remainingBalance = isFaulted ? 0 : Math.max(0, totalFee - amountPaid);
+  const remainingBalance = isFaulted ? 0 : Math.max(0, totalFee - calculatedAmountPaid);
 
   let status: 'pending' | 'partial' | 'paid' | 'faulted';
   if (isFaulted) {
     status = 'faulted';
-  } else if (amountPaid <= 0) {
+  } else if (calculatedAmountPaid <= 0) {
     status = 'pending';
-  } else if (amountPaid > 0 && amountPaid < totalFee) {
+  } else if (calculatedAmountPaid > 0 && calculatedAmountPaid < totalFee) {
     status = 'partial';
   } else {
     status = 'paid';
@@ -70,8 +71,8 @@ const toGig = (doc: QueryDocumentSnapshot<DocumentData>): Gig => {
     dueDate: sanitizeDate(data.dueDate),
     totalFee: totalFee,
     status: status,
-    payments: sanitizedPayments,
-    amountPaid: amountPaid,
+    payments: paymentsArray,
+    amountPaid: calculatedAmountPaid,
     remainingBalance: remainingBalance,
     isFaulted: isFaulted,
   };

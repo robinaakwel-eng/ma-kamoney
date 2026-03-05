@@ -34,14 +34,13 @@ const MetricCard = ({ title, value, icon: Icon, iconColor }: MetricCardProps) =>
 
 export default function DashboardPage() {
   const { user, signInWithGoogle, signInAnonymously, isSigningIn } = useAuthContext();
-  const { expenses, income, gigs } = useFinancials();
+  const { expenses, income, gigs, pendingReceivables } = useFinancials();
 
   const totalIncome = useMemo(() => income?.reduce((sum, item) => sum + item.amount, 0) ?? 0, [income]);
   const totalExpenses = useMemo(() => expenses?.reduce((sum, item) => sum + item.amount, 0) ?? 0, [expenses]);
   const netCashFlow = useMemo(() => totalIncome - totalExpenses, [totalIncome, totalExpenses]);
 
-  const unpaidGigs = useMemo(() => gigs?.filter(gig => gig.status !== 'paid') ?? [], [gigs]);
-  const pendingReceivables = useMemo(() => unpaidGigs.reduce((sum, gig) => sum + gig.totalFee, 0), [unpaidGigs]);
+  const unpaidGigs = useMemo(() => gigs?.filter(g => !g.isFaulted && g.status !== 'paid' && g.remainingBalance > 0) ?? [], [gigs]);
   
   const recentExpenses = useMemo(() => expenses?.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, 5) ?? [], [expenses]);
 
@@ -110,7 +109,7 @@ export default function DashboardPage() {
                       <p className="font-semibold">{gig.clientName}</p>
                       <p className="text-sm text-muted-foreground">Due: {format(new Date(gig.dueDate), 'PPP')}</p>
                     </div>
-                    <p className="font-semibold">{formatUGX(gig.totalFee)}</p>
+                    <p className="font-semibold">{formatUGX(gig.remainingBalance)}</p>
                   </li>
                 ))}
               </ul>
