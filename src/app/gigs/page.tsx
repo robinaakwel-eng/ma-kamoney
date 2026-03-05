@@ -298,15 +298,22 @@ export default function GigManagementPage() {
                                 ) : (
                                    <div className="flex flex-wrap items-center gap-2 w-full">
                                     {confirmDeleteId === gig.id ? (
-                                        <>
+                                        <div className="w-full">
                                             <p className="text-sm w-full mb-2">Delete? This cannot be undone.</p>
-                                            <Button variant="destructive" size="sm" onClick={() => handleDeleteGig(gig.id)} disabled={isDeleting} className="w-full sm:flex-1 min-w-[120px]">
-                                              {isDeleting ? <Loader2 className="h-4 w-4 animate-spin"/> : 'Yes, Delete'}
-                                            </Button>
-                                            <Button variant="ghost" size="sm" onClick={() => setConfirmDeleteId(null)} disabled={isDeleting} className="w-full sm:flex-1 min-w-[120px]">
-                                              Cancel
-                                            </Button>
-                                        </>
+                                            {gig.payments.length > 0 && (
+                                                <p className="text-xs text-destructive mb-2">
+                                                    ⚠️ This gig has {gig.payments.length} payment(s) totalling {formatUGX(gig.amountPaid)}. Remember to delete the corresponding income entries manually.
+                                                </p>
+                                            )}
+                                            <div className="flex flex-wrap items-center gap-2 w-full">
+                                                <Button variant="destructive" size="sm" onClick={() => handleDeleteGig(gig.id)} disabled={isDeleting} className="w-full sm:flex-1 min-w-[120px]">
+                                                  {isDeleting ? <Loader2 className="h-4 w-4 animate-spin"/> : 'Yes, Delete'}
+                                                </Button>
+                                                <Button variant="ghost" size="sm" onClick={() => setConfirmDeleteId(null)} disabled={isDeleting} className="w-full sm:flex-1 min-w-[120px]">
+                                                  Cancel
+                                                </Button>
+                                            </div>
+                                        </div>
                                       ) : (
                                         <>
                                             {gig.status !== 'paid' && !gig.isFaulted && 
@@ -317,11 +324,9 @@ export default function GigManagementPage() {
                                             <Button variant="outline" size="sm" onClick={() => handleEditClick(gig)} className="w-full sm:flex-1 min-w-[120px]">
                                               Edit
                                             </Button>
-                                            {gig.payments.length === 0 && 
-                                              <Button variant="destructive" size="sm" onClick={() => setConfirmDeleteId(gig.id)} className="w-full sm:flex-1 min-w-[120px]">
+                                            <Button variant="destructive" size="sm" onClick={() => setConfirmDeleteId(gig.id)} className="w-full sm:flex-1 min-w-[120px]">
                                                 Delete
-                                              </Button>
-                                            }
+                                            </Button>
                                         </>
                                       )}
                                    </div>

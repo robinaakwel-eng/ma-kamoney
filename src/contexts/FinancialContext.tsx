@@ -183,9 +183,7 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
     if (updates.description !== undefined) sanitizedUpdates.description = sanitizeString(updates.description);
     if (updates.dueDate !== undefined) sanitizedUpdates.dueDate = sanitizeDate(updates.dueDate);
     if (updates.totalFee !== undefined) {
-        const sanitizedTotalFee = sanitizeAmount(updates.totalFee);
-        if (sanitizedTotalFee < gigToUpdate.amountPaid) throw new Error("New total fee cannot be less than the amount already paid.");
-        sanitizedUpdates.totalFee = sanitizedTotalFee;
+        sanitizedUpdates.totalFee = sanitizeAmount(updates.totalFee);
     }
     if (Object.keys(sanitizedUpdates).length === 0) return;
     sanitizedUpdates.updatedAt = new Date().toISOString();
@@ -194,28 +192,30 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
     try {
         await updateDoc(gigRef, sanitizedUpdates);
         toast({ title: "Gig Updated", description: "The gig details have been successfully updated." });
-    } catch (err) {
-        console.error("[Financial] updateGig failed:", err);
-        toast({ variant: "destructive", title: "Update Failed", description: "Could not update the gig. Please try again." });
-        throw err;
+    } catch (error: any) {
+        console.error("[Financial] updateGig failed:", error);
+        toast({ variant: "destructive", title: "Update Failed", description: error.message || "An unknown error occurred." });
+        throw error;
     }
   }, [user, gigs, toast]);
 
   const deleteGig = useCallback(async (gigId: string) => {
     if (!user?.uid) throw new Error("User not authenticated.");
-    const gigToDelete = gigs.find(g => g.id === gigId);
-    if (gigToDelete && gigToDelete.payments.length > 0) throw new Error("Cannot delete a gig with recorded payments. Use 'Faulted' instead.");
-    
+
     const gigRef = doc(db, `users/${user.uid}/gigs`, gigId);
     try {
         await deleteDoc(gigRef);
         toast({ title: "Gig Deleted", description: "The gig has been permanently deleted." });
-    } catch (err) {
-        console.error("[Financial] deleteGig failed:", err);
-        toast({ variant: "destructive", title: "Deletion Failed", description: "Could not delete the gig." });
-        throw err;
+    } catch(error: any) {
+        console.error("[Financial] deleteGig failed:", error);
+        toast({
+            variant: 'destructive',
+            title: 'Deletion Failed',
+            description: error.message || 'Could not delete gig.'
+        });
+        throw error;
     }
-  }, [user, gigs, toast]);
+  }, [user, toast]);
 
   useEffect(() => {
     if (!user?.uid || !db) {
