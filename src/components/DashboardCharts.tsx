@@ -61,11 +61,11 @@ const MBMTooltip = ({ active, payload }: any) => {
     return null;
 };
 
-const EmptyChartState = ({ title, icon: Icon }: { title: string, icon: React.ElementType }) => (
+const EmptyChartState = ({ title, icon: Icon, message }: { title: string, icon: React.ElementType, message?: string }) => (
     <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground p-8 min-h-[250px]">
         <Icon className="h-12 w-12 mb-4" />
         <p className="font-semibold">{title}</p>
-        <p className="text-sm">No data available to display.</p>
+        <p className="text-sm">{message || 'No data available to display.'}</p>
     </div>
 );
 
@@ -94,7 +94,7 @@ function GigPipelineChart() {
     }
 
     if (gigPipelineData.length === 0) {
-        return <EmptyChartState title="Gig Pipeline" icon={GitCommit} />;
+        return <EmptyChartState title="Gig Pipeline" icon={GitCommit} message="No gig data yet. Log a gig to see your pipeline." />;
     }
 
     return (
@@ -127,12 +127,14 @@ function GigPipelineChart() {
     );
 }
 
-function ExpenseBreakdownChart() {
+function ExpenseBreakdownChart({ monthFilter, monthName }: { monthFilter: (isoDate: string) => boolean, monthName: string }) {
     const { expenses } = useFinancials();
 
     const expenseData = useMemo(() => {
         if (!expenses || expenses.length === 0) return [];
-        const breakdown = expenses.reduce((acc, { category, amount }) => {
+        const monthlyExpenses = expenses.filter(e => monthFilter(e.date));
+
+        const breakdown = monthlyExpenses.reduce((acc, { category, amount }) => {
             acc[category] = (acc[category] || 0) + amount;
             return acc;
         }, {} as Record<string, number>);
@@ -143,10 +145,10 @@ function ExpenseBreakdownChart() {
             value,
             fill: colors[i % colors.length],
         })).filter(d => d.value > 0);
-    }, [expenses]);
+    }, [expenses, monthFilter]);
     
     if (expenseData.length === 0) {
-        return <EmptyChartState title="Expense Breakdown" icon={PieIcon} />;
+        return <EmptyChartState title="Expense Breakdown" icon={PieIcon} message={`No expenses recorded in ${monthName}.`} />;
     }
 
     return (
@@ -164,17 +166,33 @@ function ExpenseBreakdownChart() {
     );
 }
 
-function MBMHealthChart() {
-    const { income, tier1Total, tier2Total, tier3Total } = useFinancials();
+function MBMHealthChart({ monthFilter, monthName }: { monthFilter: (isoDate: string) => boolean, monthName: string }) {
+    const { income, expenses } = useFinancials();
+
+    const { monthlyIncomeTotal, tier1Total, tier2Total, tier3Total } = useMemo(() => {
+        const monthlyIncomeTotal = income
+            .filter(i => monthFilter(i.date))
+            .reduce((sum, item) => sum + item.amount, 0);
+
+        const monthlyExpenses = expenses.filter(e => monthFilter(e.date));
+        
+        let t1 = 0, t2 = 0, t3 = 0;
+        for (const expense of monthlyExpenses) {
+            if (expense.tier === 'Tier 1 (Fixed)') t1 += expense.amount;
+            else if (expense.tier === 'Tier 2 (Discretionary)') t2 += expense.amount;
+            else if (expense.tier === 'Tier 3 (Investment/One-time)') t3 += expense.amount;
+        }
+
+        return { monthlyIncomeTotal, tier1Total: t1, tier2Total: t2, tier3Total: t3 };
+    }, [income, expenses, monthFilter]);
 
     const data = useMemo(() => {
-        const totalIncome = income.reduce((sum, item) => sum + item.amount, 0);
-        if (totalIncome === 0) return [];
+        if (monthlyIncomeTotal === 0) return [];
 
-        const fixed = (tier1Total / totalIncome) * 100;
-        const discretionary = (tier2Total / totalIncome) * 100;
-        const investment = (tier3Total / totalIncome) * 100;
-        const unspent = 100 - fixed - discretionary - investment;
+        const fixed = (tier1Total / monthlyIncomeTotal) * 100;
+        const discretionary = (tier2Total / monthlyIncomeTotal) * 100;
+        const investment = (tier3Total / monthlyIncomeTotal) * 100;
+        const unspent = Math.max(0, 100 - fixed - discretionary - investment);
         
         return [{
             name: 'Income Allocation',
@@ -183,12 +201,10 @@ function MBMHealthChart() {
             "Investment (Future)": investment,
             "Buffer (Mind)": unspent,
         }];
-    }, [income, tier1Total, tier2Total, tier3Total]);
-
-    const totalIncome = income.reduce((sum, item) => sum + item.amount, 0);
+    }, [monthlyIncomeTotal, tier1Total, tier2Total, tier3Total]);
     
-    if (totalIncome === 0) {
-        return <EmptyChartState title="MBM Health Score" icon={BarChart3} />;
+    if (monthlyIncomeTotal === 0) {
+        return <EmptyChartState title="MBM Health Score" icon={BarChart3} message={`No income recorded in ${monthName} to calculate score.`} />;
     }
 
     return (
@@ -210,11 +226,22 @@ function MBMHealthChart() {
 }
 
 export function DashboardCharts() {
+    const createMonthFilter = (month: number, year: number) => (isoDate: string) => {
+        const d = new Date(isoDate);
+        return d.getMonth() === month && d.getFullYear() === year;
+    };
+    
+    const now = new Date();
+    const currentMonth = now.getMonth();
+    const currentYear = now.getFullYear();
+    const isCurrentMonth = useMemo(() => createMonthFilter(currentMonth, currentYear), [currentMonth, currentYear]);
+    const monthName = now.toLocaleString('en-UG', { month: 'long' });
+
     return (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 my-6">
             <Card className="rounded-xl shadow-sm bg-slate-800/50 border border-slate-700 p-4">
                 <CardHeader>
-                    <CardTitle>Gig Pipeline</CardTitle>
+                    <CardTitle>Gig Pipeline (All-Time)</CardTitle>
                 </CardHeader>
                 <CardContent>
                     <GigPipelineChart />
@@ -223,22 +250,22 @@ export function DashboardCharts() {
 
             <Card className="rounded-xl shadow-sm bg-slate-800/50 border border-slate-700 p-4">
                 <CardHeader>
-                    <CardTitle>Expense Breakdown</CardTitle>
+                    <CardTitle>Expense Breakdown ({monthName})</CardTitle>
                 </CardHeader>
                 <CardContent>
-                    <ExpenseBreakdownChart />
+                    <ExpenseBreakdownChart monthFilter={isCurrentMonth} monthName={monthName} />
                 </CardContent>
             </Card>
             
             <Card className="lg:col-span-2 rounded-xl shadow-sm bg-slate-800/50 border border-slate-700 p-4">
                  <CardHeader>
-                    <CardTitle>MBM Health Score</CardTitle>
+                    <CardTitle>MBM Health Score ({monthName})</CardTitle>
                     <CardDescription>
                         Your spend allocation vs. MBM targets (50% Fixed, 20% Invest, 15% Buffer, 15% Expendable).
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
-                    <MBMHealthChart />
+                    <MBMHealthChart monthFilter={isCurrentMonth} monthName={monthName} />
                 </CardContent>
             </Card>
         </div>

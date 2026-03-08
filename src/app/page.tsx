@@ -45,14 +45,33 @@ const MetricCard = ({ title, value, icon: Icon, iconColor }: MetricCardProps) =>
 export default function DashboardPage() {
   const { user, signInWithGoogle, signInAnonymously, isSigningIn } = useAuthContext();
   const { expenses, income, gigs, pendingReceivables } = useFinancials();
-
-  const totalIncome = useMemo(() => income?.reduce((sum, item) => sum + item.amount, 0) ?? 0, [income]);
-  const totalExpenses = useMemo(() => expenses?.reduce((sum, item) => sum + item.amount, 0) ?? 0, [expenses]);
-  const netCashFlow = useMemo(() => totalIncome - totalExpenses, [totalIncome, totalExpenses]);
-
-  const unpaidGigs = useMemo(() => gigs?.filter(g => !g.isFaulted && g.status !== 'paid' && g.remainingBalance > 0) ?? [], [gigs]);
   
-  const recentExpenses = useMemo(() => expenses?.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, 5) ?? [], [expenses]);
+  // Time-aware factory and filter setup
+  const createMonthFilter = (month: number, year: number) => (isoDate: string) => {
+    const d = new Date(isoDate);
+    return d.getMonth() === month && d.getFullYear() === year;
+  };
+  
+  const now = new Date();
+  const currentMonth = now.getMonth();
+  const currentYear = now.getFullYear();
+  const isCurrentMonth = useMemo(() => createMonthFilter(currentMonth, currentYear), [currentMonth, currentYear]);
+  const monthName = now.toLocaleString('en-UG', { month: 'long' });
+
+  // Monthly Metrics for Cards
+  const monthlyIncome = useMemo(() => income?.filter(item => isCurrentMonth(item.date)).reduce((sum, item) => sum + item.amount, 0) ?? 0, [income, isCurrentMonth]);
+  const monthlyExpenses = useMemo(() => expenses?.filter(item => isCurrentMonth(item.date)).reduce((sum, item) => sum + item.amount, 0) ?? 0, [expenses, isCurrentMonth]);
+
+  // All-time Metrics for Net Cash Flow (as per instructions)
+  const allTimeIncome = useMemo(() => income?.reduce((sum, item) => sum + item.amount, 0) ?? 0, [income]);
+  const allTimeExpenses = useMemo(() => expenses?.reduce((sum, item) => sum + item.amount, 0) ?? 0, [expenses]);
+  const netCashFlow = useMemo(() => allTimeIncome - allTimeExpenses, [allTimeIncome, allTimeExpenses]);
+  
+  // Time-aware list of recent expenses
+  const recentExpenses = useMemo(() => expenses?.filter(e => isCurrentMonth(e.date)).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, 5) ?? [], [expenses, isCurrentMonth]);
+  
+  // All-time list of unpaid gigs
+  const unpaidGigs = useMemo(() => gigs?.filter(g => !g.isFaulted && g.status !== 'paid' && g.remainingBalance > 0) ?? [], [gigs]);
 
   if (!user) {
     return (
@@ -98,10 +117,14 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
+      <h1 className="text-3xl font-bold tracking-tight">
+        Dashboard
+        <span className="text-sm text-slate-400 font-normal ml-2">({monthName} {currentYear})</span>
+      </h1>
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <MetricCard title="Net Cash" value={formatUGX(netCashFlow)} icon={Wallet} iconColor="text-purple-500" />
-        <MetricCard title="Realized Income" value={formatUGX(totalIncome)} icon={TrendingUp} iconColor="text-green-500" />
-        <MetricCard title="Total Spend" value={formatUGX(totalExpenses)} icon={TrendingDown} iconColor="text-red-500" />
+        <MetricCard title="Net Cash (All-Time)" value={formatUGX(netCashFlow)} icon={Wallet} iconColor="text-purple-500" />
+        <MetricCard title="Realized Income (This Month)" value={formatUGX(monthlyIncome)} icon={TrendingUp} iconColor="text-green-500" />
+        <MetricCard title="Total Spend (This Month)" value={formatUGX(monthlyExpenses)} icon={TrendingDown} iconColor="text-red-500" />
         <MetricCard title="Pending Receivables" value={formatUGX(pendingReceivables)} icon={Clock} iconColor="text-orange-500" />
       </div>
 
@@ -135,7 +158,7 @@ export default function DashboardPage() {
 
         <Card className="rounded-2xl shadow-sm">
           <CardHeader>
-            <CardTitle>Recent Outflows</CardTitle>
+            <CardTitle>Recent Outflows (This Month)</CardTitle>
           </CardHeader>
           <CardContent>
             {recentExpenses.length > 0 ? (
@@ -151,7 +174,7 @@ export default function DashboardPage() {
               ))}
             </ul>
              ) : (
-              <p className="text-sm italic text-muted-foreground">No recent expenses recorded.</p>
+              <p className="text-sm italic text-muted-foreground">No recent expenses recorded in {monthName}.</p>
             )}
           </CardContent>
         </Card>
