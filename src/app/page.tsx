@@ -7,6 +7,7 @@ import { TrendingUp, TrendingDown, Clock, Wallet, LogIn, Loader2, User as UserIc
 import { useAuthContext } from '@/contexts/AuthContext';
 import { format } from 'date-fns';
 import { Button } from '@/components/ui/button';
+import { DashboardCharts } from '@/components/DashboardCharts';
 
 const formatUGX = (amount: number) => {
   if (typeof amount !== 'number') return `UGX 0`;
@@ -103,6 +104,8 @@ export default function DashboardPage() {
         <MetricCard title="Total Spend" value={formatUGX(totalExpenses)} icon={TrendingDown} iconColor="text-red-500" />
         <MetricCard title="Pending Receivables" value={formatUGX(pendingReceivables)} icon={Clock} iconColor="text-orange-500" />
       </div>
+
+      <DashboardCharts />
 
       <div className="grid gap-6 md:grid-cols-2">
         <Card className="rounded-2xl shadow-sm">
