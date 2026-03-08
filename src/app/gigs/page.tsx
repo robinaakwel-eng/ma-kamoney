@@ -20,6 +20,7 @@ import { Badge } from '@/components/ui/badge';
 import { Loader2, AlertCircle } from 'lucide-react';
 import { sanitizeAmount } from '@/lib/sanitizers';
 import type { Gig } from '@/types';
+import { MBMAllocator } from '@/components/MBMAllocator';
 
 const formatUGX = (amount: number) => {
     if (typeof amount !== 'number') return `UGX 0`;
@@ -363,6 +364,7 @@ export default function GigManagementPage() {
                             <Label htmlFor="note" className="text-right">Note</Label>
                             <Input id="note" value={paymentNote} onChange={(e) => setPaymentNote(e.target.value)} className="col-span-3" placeholder="(Optional)" />
                         </div>
+                        <MBMAllocator amount={sanitizeAmount(paymentAmount)} title="MBM Milestone Split" subtitle="Route this gig payment to your four buckets" />
                     </form>
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={handleClosePaymentModal} disabled={isSubmittingPayment}>Cancel</Button>
