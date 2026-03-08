@@ -17,9 +17,9 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
-import { Loader2, AlertCircle } from 'lucide-react';
+import { Loader2, AlertCircle, Pencil } from 'lucide-react';
 import { sanitizeAmount } from '@/lib/sanitizers';
-import type { Gig } from '@/types';
+import type { Gig, Payment } from '@/types';
 import { MBMAllocator } from '@/components/MBMAllocator';
 
 const formatUGX = (amount: number) => {
@@ -30,7 +30,7 @@ const formatUGX = (amount: number) => {
 export default function GigManagementPage() {
     const { user, isLoading } = useAuthContext();
     const router = useRouter();
-    const { gigs, toggleGigFaultStatus, isLoadingFinancials, recordGigPayment, updateGig, deleteGig } = useFinancials();
+    const { gigs, toggleGigFaultStatus, isLoadingFinancials, recordGigPayment, updateGig, deleteGig, updateGigPayment } = useFinancials();
     const { toast } = useToast();
     const [togglingId, setTogglingId] = useState<string | null>(null);
 
@@ -41,7 +41,7 @@ export default function GigManagementPage() {
     const [paymentFormError, setPaymentFormError] = useState<string | null>(null);
     const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
     
-    // Edit State
+    // Edit Gig State
     const [editingGigId, setEditingGigId] = useState<string | null>(null);
     const [editClientName, setEditClientName] = useState('');
     const [editDescription, setEditDescription] = useState('');
@@ -49,6 +49,15 @@ export default function GigManagementPage() {
     const [editDueDate, setEditDueDate] = useState('');
     const [isSubmittingEdit, setIsSubmittingEdit] = useState(false);
     const [editError, setEditError] = useState<string | null>(null);
+
+    // Edit Payment State
+    const [editingPaymentGigId, setEditingPaymentGigId] = useState<string | null>(null);
+    const [editingPaymentId, setEditingPaymentId] = useState<string | null>(null);
+    const [editPayAmount, setEditPayAmount] = useState('');
+    const [editPayDate, setEditPayDate] = useState('');
+    const [editPayNote, setEditPayNote] = useState('');
+    const [isSubmittingPayEdit, setIsSubmittingPayEdit] = useState(false);
+    const [editPayError, setEditPayError] = useState<string | null>(null);
 
     // Delete State
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -63,6 +72,20 @@ export default function GigManagementPage() {
     };
     const [paymentDate, setPaymentDate] = useState(getLocalToday());
 
+    const toInputDate = (isoString: string) => {
+        if (!isoString) return '';
+        try {
+            const date = new Date(isoString);
+            if (isNaN(date.getTime())) return '';
+            const year = date.getFullYear();
+            const month = String(date.getMonth() + 1).padStart(2, '0');
+            const day = String(date.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+        } catch (e) {
+            return '';
+        }
+    };
+    
     useEffect(() => {
         if (!isLoading && !user) {
             router.push('/');
@@ -116,17 +139,23 @@ export default function GigManagementPage() {
             setIsSubmittingPayment(false);
         }
     };
+    
+    const handleCancelPaymentEdit = () => {
+        setEditingPaymentGigId(null);
+        setEditingPaymentId(null);
+    };
 
     useEffect(() => {
         const handleKeyDown = (event: KeyboardEvent) => {
             if (event.key === 'Escape') {
                 handleClosePaymentModal();
                 if(editingGigId) handleCancelEdit();
+                if(editingPaymentId) handleCancelPaymentEdit();
             }
         };
         document.addEventListener('keydown', handleKeyDown);
         return () => document.removeEventListener('keydown', handleKeyDown);
-    }, [editingGigId]);
+    }, [editingGigId, editingPaymentId]);
 
 
     const handleToggle = async (gigId: string, isCurrentlyFaulted: boolean) => {
@@ -191,6 +220,37 @@ export default function GigManagementPage() {
             setConfirmDeleteId(null);
         } finally {
             setIsDeleting(false);
+        }
+    };
+    
+    const handleEditPaymentClick = (gig: Gig, payment: Payment) => {
+        setEditingPaymentGigId(gig.id);
+        setEditingPaymentId(payment.id);
+        setEditPayAmount(String(payment.amount));
+        setEditPayDate(toInputDate(payment.date));
+        setEditPayNote(payment.note || '');
+        setEditPayError(null);
+    };
+
+    const handleUpdatePayment = async () => {
+        if (!editingPaymentGigId || !editingPaymentId) return;
+
+        const safeAmount = sanitizeAmount(editPayAmount);
+        if (safeAmount <= 0) {
+            setEditPayError("Amount must be a positive number.");
+            return;
+        }
+
+        setIsSubmittingPayEdit(true);
+        setEditPayError(null);
+
+        try {
+            await updateGigPayment(editingPaymentGigId, editingPaymentId, safeAmount, editPayDate, editPayNote);
+            handleCancelPaymentEdit();
+        } catch (error: any) {
+            setEditPayError(error.message || "Failed to update payment.");
+        } finally {
+            setIsSubmittingPayEdit(false);
         }
     };
 
@@ -280,6 +340,54 @@ export default function GigManagementPage() {
                                             <span className="text-muted-foreground">Balance:</span>
                                             <span className="font-mono">{formatUGX(gig.remainingBalance)}</span>
                                         </div>
+                                        
+                                        {gig.payments.length > 0 && (
+                                            <div className="mt-4 pt-4 border-t">
+                                                <h4 className="text-sm font-semibold mb-2">Payment History</h4>
+                                                <ul className="space-y-3">
+                                                    {gig.payments.map(p => (
+                                                        <li key={p.id}>
+                                                            {editingPaymentGigId === gig.id && editingPaymentId === p.id ? (
+                                                                <div className="p-3 bg-muted/50 rounded-lg space-y-4">
+                                                                    <p className="text-xs text-destructive">⚠️ God Mode: Editing this will recalculate the Gig balance. Remember to manually update the bridged entry in your Incomes ledger.</p>
+                                                                    {editPayError && <Alert variant="destructive"><AlertDescription>{editPayError}</AlertDescription></Alert>}
+                                                                    <div className="space-y-2">
+                                                                        <Label htmlFor={`pay-amount-${p.id}`} className="text-xs">Amount</Label>
+                                                                        <Input id={`pay-amount-${p.id}`} type="number" value={editPayAmount} onChange={e => setEditPayAmount(e.target.value)} />
+                                                                    </div>
+                                                                    <div className="space-y-2">
+                                                                        <Label htmlFor={`pay-date-${p.id}`} className="text-xs">Date</Label>
+                                                                        <Input id={`pay-date-${p.id}`} type="date" value={editPayDate} onChange={e => setEditPayDate(e.target.value)} />
+                                                                    </div>
+                                                                    <div className="space-y-2">
+                                                                        <Label htmlFor={`pay-note-${p.id}`} className="text-xs">Note</Label>
+                                                                        <Input id={`pay-note-${p.id}`} value={editPayNote} onChange={e => setEditPayNote(e.target.value)} />
+                                                                    </div>
+                                                                    <MBMAllocator amount={sanitizeAmount(editPayAmount)} title="MBM Recalculation" subtitle="Updated routing for this payment" />
+                                                                    <div className="flex gap-2 justify-end">
+                                                                        <Button variant="ghost" size="sm" onClick={handleCancelPaymentEdit} disabled={isSubmittingPayEdit}>Cancel</Button>
+                                                                        <Button size="sm" onClick={handleUpdatePayment} disabled={isSubmittingPayEdit}>
+                                                                            {isSubmittingPayEdit ? <Loader2 className="h-4 w-4 animate-spin"/> : 'Save'}
+                                                                        </Button>
+                                                                    </div>
+                                                                </div>
+                                                            ) : (
+                                                                <div className="flex justify-between items-center text-sm">
+                                                                    <div>
+                                                                        <p className="font-mono">{formatUGX(p.amount)}</p>
+                                                                        <p className="text-xs text-muted-foreground">{format(new Date(p.date), 'PPP')}</p>
+                                                                        {p.note && <p className="text-xs italic text-muted-foreground">"{p.note}"</p>}
+                                                                    </div>
+                                                                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleEditPaymentClick(gig, p)}>
+                                                                        <Pencil className="h-4 w-4" />
+                                                                    </Button>
+                                                                </div>
+                                                            )}
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            </div>
+                                        )}
                                     </>
                                 )}
                             </CardContent>

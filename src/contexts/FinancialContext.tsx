@@ -93,6 +93,7 @@ interface FinancialContextType {
   toggleGigFaultStatus: (gigId: string, isCurrentlyFaulted: boolean) => Promise<void>;
   updateGig: (gigId: string, updates: Partial<Pick<Gig, 'clientName' | 'description' | 'totalFee' | 'dueDate'>>) => Promise<void>;
   deleteGig: (gigId: string) => Promise<void>;
+  updateGigPayment: (gigId: string, paymentId: string, newAmount: number, newDate: string, newNote?: string) => Promise<void>;
 }
 
 const FinancialContext = createContext<FinancialContextType | undefined>(undefined);
@@ -216,6 +217,40 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
         throw error;
     }
   }, [user, toast]);
+  
+  const updateGigPayment = useCallback(async (gigId: string, paymentId: string, newAmount: number, newDate: string, newNote?: string) => {
+    if (!user?.uid) throw new Error("User not authenticated.");
+
+    const gig = gigs.find(g => g.id === gigId);
+    if (!gig) {
+      throw new Error("Gig not found.");
+    }
+
+    const updatedPayments = gig.payments.map(p => {
+      if (p.id === paymentId) {
+        return {
+          id: p.id,
+          amount: sanitizeAmount(newAmount),
+          date: sanitizeDate(newDate),
+          note: sanitizeString(newNote)
+        };
+      }
+      return p;
+    });
+
+    const gigRef = doc(db, `users/${user.uid}/gigs`, gigId);
+    try {
+      await updateDoc(gigRef, {
+        payments: updatedPayments,
+        updatedAt: new Date().toISOString()
+      });
+      toast({ title: "Payment Updated", description: "The payment details have been successfully updated." });
+    } catch (error: any) {
+      console.error("[Financial] updateGigPayment failed:", error);
+      toast({ variant: "destructive", title: "Update Failed", description: error.message || "An unknown error occurred." });
+      throw error;
+    }
+  }, [user, gigs, toast]);
 
   useEffect(() => {
     if (!user?.uid || !db) {
@@ -233,8 +268,8 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
   const value = useMemo(() => ({
     expenses, income, gigs, isLoadingFinancials,
     totalExpenses, tier1Total, tier2Total, tier3Total, pendingReceivables,
-    recordGigPayment, toggleGigFaultStatus, updateGig, deleteGig,
-  }), [expenses, income, gigs, isLoadingFinancials, totalExpenses, tier1Total, tier2Total, tier3Total, pendingReceivables, recordGigPayment, toggleGigFaultStatus, updateGig, deleteGig]);
+    recordGigPayment, toggleGigFaultStatus, updateGig, deleteGig, updateGigPayment
+  }), [expenses, income, gigs, isLoadingFinancials, totalExpenses, tier1Total, tier2Total, tier3Total, pendingReceivables, recordGigPayment, toggleGigFaultStatus, updateGig, deleteGig, updateGigPayment]);
 
   return (
     <FinancialContext.Provider value={value}>
