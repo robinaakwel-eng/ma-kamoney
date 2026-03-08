@@ -16,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import Link from 'next/link';
+import { sanitizeAmount } from '@/lib/sanitizers';
 
 // Schemas
 const expenseSchema = z.object({
@@ -189,6 +190,14 @@ function IncomeForm() {
       setIsSubmitting(false);
     }
   }
+
+  const amountValue = form.watch('amount');
+  const numericAmount = sanitizeAmount(amountValue);
+
+  const fixedAlloc = Math.round(numericAmount * 0.50);
+  const investAlloc = Math.round(numericAmount * 0.20);
+  const bufferAlloc = Math.round(numericAmount * 0.15);
+  const expendAlloc = numericAmount - fixedAlloc - investAlloc - bufferAlloc;
   
   return (
     <Form {...form}>
@@ -248,6 +257,47 @@ function IncomeForm() {
             <FormMessage />
           </FormItem>
         )} />
+
+        {numericAmount > 0 && (
+            <div className="space-y-3 pt-4">
+                <h3 className="font-semibold text-lg">MBM Distribution Plan</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+                    <div className="bg-slate-800/50 border border-slate-700 rounded-lg p-3 overflow-hidden">
+                        <div className="flex justify-between items-center">
+                            <span className="font-semibold text-slate-300">Fixed (50%)</span>
+                            <span className="font-mono text-chart-1">UGX {fixedAlloc.toLocaleString()}</span>
+                        </div>
+                        <p className="text-xs text-slate-400 mt-1 text-ellipsis overflow-hidden">Rent, utilities, groceries. Fuel your Body.</p>
+                    </div>
+                    <div className="bg-slate-800/50 border border-slate-700 rounded-lg p-3 overflow-hidden">
+                        <div className="flex justify-between items-center">
+                            <span className="font-semibold text-slate-300">Investments (20%)</span>
+                            <span className="font-mono text-chart-2">UGX {investAlloc.toLocaleString()}</span>
+                        </div>
+                        <p className="text-xs text-slate-400 mt-1 text-ellipsis overflow-hidden">Land fund & markets. Owe your future self.</p>
+                    </div>
+                    <div className="bg-slate-800/50 border border-slate-700 rounded-lg p-3 overflow-hidden">
+                        <div className="flex justify-between items-center">
+                            <span className="font-semibold text-slate-300">Savings/Buffer (15%)</span>
+                            <span className="font-mono text-chart-4">UGX {bufferAlloc.toLocaleString()}</span>
+                        </div>
+                        <p className="text-xs text-slate-400 mt-1 text-ellipsis overflow-hidden">Emergency & gig-smoothing. Protect your Mind.</p>
+                    </div>
+                    <div className="bg-slate-800/50 border border-slate-700 rounded-lg p-3 overflow-hidden">
+                        <div className="flex justify-between items-center">
+                            <span className="font-semibold text-slate-300">Expendable (15%)</span>
+                            <span className="font-mono text-chart-3">UGX {expendAlloc.toLocaleString()}</span>
+                        </div>
+                        <p className="text-xs text-slate-400 mt-1 text-ellipsis overflow-hidden">Guilt-free spending & networking.</p>
+                    </div>
+                </div>
+                <div className="flex justify-between mt-3 pt-3 border-t border-slate-700">
+                    <span className="text-slate-400 text-sm">Total Allocated</span>
+                    <span className="text-sm font-bold text-chart-2">UGX {(fixedAlloc + investAlloc + bufferAlloc + expendAlloc).toLocaleString()} ✓</span>
+                </div>
+            </div>
+        )}
+
         <Button type="submit" disabled={isSubmitting} className="w-full sm:w-auto">
           {isSubmitting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving...</> : 'Log Income'}
         </Button>
