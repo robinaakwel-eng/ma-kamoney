@@ -1,44 +1,255 @@
 'use client';
 
-import { useAuthContext } from '@/contexts/AuthContext';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { FullScreenLoader } from '@/components/shared/FullScreenLoader';
-import { Wallet } from 'lucide-react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { useEffect } from 'react';
+import { format } from 'date-fns';
+import { useAuthContext } from '@/contexts/AuthContext';
+import { useFinancials } from '@/contexts/FinancialContext';
+import { useToast } from '@/hooks/use-toast';
+import { FullScreenLoader } from '@/components/shared/FullScreenLoader';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/badge';
+import { Loader2, AlertCircle } from 'lucide-react';
+import { sanitizeAmount } from '@/lib/sanitizers';
+import type { Income } from '@/types';
 
-export default function IncomesPage() {
-  const { user, isLoading } = useAuthContext();
-  const router = useRouter();
+const formatUGX = (amount: number) => {
+    if (typeof amount !== 'number') return `UGX 0`;
+    return `UGX ${amount.toLocaleString('en-US')}`;
+};
 
-  useEffect(() => {
-    if (!isLoading && !user) {
-      router.push('/'); // Redirect to login if not authenticated
+const toInputDate = (isoString: string) => {
+    if (!isoString) return '';
+    try {
+        const date = new Date(isoString);
+        if (isNaN(date.getTime())) return '';
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const day = String(date.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+    } catch (e) {
+        return '';
     }
-  }, [user, isLoading, router]);
+};
 
-  if (isLoading || !user) {
-    return <FullScreenLoader />;
-  }
+export default function IncomesLedgerPage() {
+    const { user, isLoading } = useAuthContext();
+    const router = useRouter();
+    const { income, deleteIncome, updateIncome, isLoadingFinancials } = useFinancials();
+    const { toast } = useToast();
 
-  return (
-    <main className="p-4 sm:p-6 flex justify-center items-start pt-16">
-      <Card className="max-w-xl w-full text-center shadow-lg">
-        <CardHeader className="items-center">
-          <div className="mx-auto bg-primary text-primary-foreground rounded-full h-16 w-16 flex items-center justify-center mb-4">
-              <Wallet className="h-8 w-8" />
-          </div>
-          <CardTitle className="text-2xl">Income Streams</CardTitle>
-          <CardDescription>
-            A dedicated space to track all your income sources is coming soon.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <p className="text-muted-foreground">
-            This section will provide detailed analytics and management tools for your various income streams, from gig payouts to salaries and more. Stay tuned!
-          </p>
-        </CardContent>
-      </Card>
-    </main>
-  );
+    // State
+    const [editingIncomeId, setEditingIncomeId] = useState<string | null>(null);
+    const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const [isDeleting, setIsDeleting] = useState(false);
+    const [editError, setEditError] = useState<string | null>(null);
+
+    // Form fields state
+    const [editAmount, setEditAmount] = useState('');
+    const [editSource, setEditSource] = useState('');
+    const [editDate, setEditDate] = useState('');
+    const [editNotes, setEditNotes] = useState('');
+
+    useEffect(() => {
+        if (!isLoading && !user) {
+            router.push('/');
+        }
+    }, [isLoading, user, router]);
+
+    const handleEditClick = (entry: Income) => {
+        setEditingIncomeId(entry.id);
+        setConfirmDeleteId(null);
+        setEditAmount(String(entry.amount));
+        setEditSource(entry.source);
+        setEditDate(toInputDate(entry.date));
+        setEditNotes(entry.notes || '');
+        setEditError(null);
+    };
+
+    const handleCancelEdit = () => {
+        setEditingIncomeId(null);
+        setEditError(null);
+    };
+
+    const handleUpdateIncome = async () => {
+        if (!editingIncomeId) return;
+        setIsSubmitting(true);
+        setEditError(null);
+
+        try {
+            const sanitizedTotalAmount = sanitizeAmount(editAmount);
+            if (sanitizedTotalAmount <= 0) {
+                throw new Error("Amount must be a positive number.");
+            }
+            await updateIncome(editingIncomeId, {
+                amount: sanitizedTotalAmount,
+                source: editSource,
+                date: editDate,
+                notes: editNotes,
+            });
+            setEditingIncomeId(null);
+        } catch (error: any) {
+            console.error("Failed to update income:", error);
+            setEditError(error.message || "An unknown error occurred.");
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
+    
+    const handleDeleteIncome = async (id: string) => {
+        setIsDeleting(true);
+        try {
+            await deleteIncome(id);
+            setConfirmDeleteId(null);
+        } catch (error: any) {
+            toast({
+                variant: 'destructive',
+                title: 'Deletion Failed',
+                description: error.message || 'Could not delete income entry.'
+            });
+        } finally {
+            setIsDeleting(false);
+        }
+    };
+
+    if (isLoading || isLoadingFinancials || !user) {
+        return <FullScreenLoader />;
+    }
+
+    const sortedIncome = [...income].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    
+    const getBadgeClass = (isGig: boolean) => {
+        return isGig 
+            ? 'bg-purple-100 text-purple-800 border-purple-200 dark:bg-purple-900/50 dark:text-purple-300 dark:border-purple-700'
+            : 'bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-900/50 dark:text-blue-300 dark:border-blue-700';
+    };
+
+    return (
+        <main className="space-y-6">
+            <h1 className="text-3xl font-bold tracking-tight">Income Ledger</h1>
+
+            {sortedIncome.length === 0 ? (
+                <div className="text-center p-8 text-slate-400 border-2 border-dashed rounded-lg">
+                    No income logged yet. Add manual income from the{' '}
+                    <a href="/cash-flow" className="text-primary underline">Cash Flow</a> page, or record a Gig Payment.
+                </div>
+            ) : (
+                <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                    {sortedIncome.map((entry) => {
+                        const isGigPayment = entry.type === 'Gig Payout';
+
+                        return (
+                            <Card key={entry.id} className={`flex flex-col transition-colors ${editingIncomeId === entry.id ? 'ring-2 ring-primary' : ''}`}>
+                                <CardHeader>
+                                    {editingIncomeId !== entry.id && (
+                                        <>
+                                            <div className="flex justify-between items-start">
+                                                <CardTitle className="truncate pr-4">{entry.source}</CardTitle>
+                                                <Badge variant="outline" className={getBadgeClass(isGigPayment)}>
+                                                    {isGigPayment ? 'Gig Payment' : 'Manual Entry'}
+                                                </Badge>
+                                            </div>
+                                            <CardDescription>
+                                                Received: {format(new Date(entry.date), 'PPP')}
+                                            </CardDescription>
+                                        </>
+                                    )}
+                                </CardHeader>
+                                <CardContent className="flex-grow space-y-4">
+                                    {editingIncomeId === entry.id ? (
+                                        <div className="space-y-4">
+                                            {isGigPayment && (
+                                                <Alert variant="destructive">
+                                                    <AlertCircle className="h-4 w-4" />
+                                                    <AlertTitle>God Mode</AlertTitle>
+                                                    <AlertDescription>
+                                                        This is a bridged Gig Payment. Changes here will NOT automatically sync back to the originating gig. Update the gig manually.
+                                                    </AlertDescription>
+                                                </Alert>
+                                            )}
+                                            {editError && (
+                                                <Alert variant="destructive">
+                                                    <AlertCircle className="h-4 w-4" />
+                                                    <AlertTitle>Update Error</AlertTitle>
+                                                    <AlertDescription>{editError}</AlertDescription>
+                                                </Alert>
+                                            )}
+                                            <div className="space-y-2">
+                                                <Label htmlFor={`edit-amount-${entry.id}`}>Amount</Label>
+                                                <Input id={`edit-amount-${entry.id}`} type="number" value={editAmount} onChange={(e) => setEditAmount(e.target.value)} />
+                                            </div>
+                                            <div className="space-y-2">
+                                                <Label htmlFor={`edit-source-${entry.id}`}>Source</Label>
+                                                <Input id={`edit-source-${entry.id}`} value={editSource} onChange={(e) => setEditSource(e.target.value)} />
+                                            </div>
+                                            <div className="space-y-2">
+                                                <Label htmlFor={`edit-date-${entry.id}`}>Date</Label>
+                                                <Input id={`edit-date-${entry.id}`} type="date" value={editDate} onChange={(e) => setEditDate(e.target.value)} />
+                                            </div>
+                                            <div className="space-y-2">
+                                                <Label htmlFor={`edit-notes-${entry.id}`}>Notes (Optional)</Label>
+                                                <Input id={`edit-notes-${entry.id}`} value={editNotes} onChange={(e) => setEditNotes(e.target.value)} />
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <>
+                                            <p className="text-3xl font-bold font-mono">{formatUGX(entry.amount)}</p>
+                                            {entry.notes && <p className="text-sm italic text-muted-foreground">"{entry.notes}"</p>}
+                                        </>
+                                    )}
+                                </CardContent>
+                                <CardFooter className="flex flex-col items-start bg-black/5 dark:bg-black/20 p-4">
+                                    <div className="flex flex-wrap items-center gap-2 w-full">
+                                        {editingIncomeId === entry.id ? (
+                                             <div className="flex w-full justify-end gap-2">
+                                                <Button variant="ghost" onClick={handleCancelEdit} disabled={isSubmitting}>Cancel</Button>
+                                                <Button onClick={handleUpdateIncome} disabled={isSubmitting}>
+                                                    {isSubmitting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving...</> : 'Save Changes'}
+                                                </Button>
+                                            </div>
+                                        ) : confirmDeleteId === entry.id ? (
+                                            <div className="w-full">
+                                                <p className="text-sm w-full mb-2">Permanently delete this entry?</p>
+                                                {isGigPayment && (
+                                                    <Alert variant="destructive" className="mb-2">
+                                                        <AlertCircle className="h-4 w-4" />
+                                                        <AlertTitle>God Mode Warning</AlertTitle>
+                                                        <AlertDescription>
+                                                          This is a bridged Gig Payment. Deleting it will NOT update the original gig.
+                                                        </AlertDescription>
+                                                    </Alert>
+                                                )}
+                                                <div className="flex flex-wrap items-center gap-2 w-full">
+                                                    <Button variant="destructive" size="sm" onClick={() => handleDeleteIncome(entry.id)} disabled={isDeleting} className="w-full sm:flex-1 min-w-[120px]">
+                                                      {isDeleting ? <Loader2 className="h-4 w-4 animate-spin"/> : 'Yes, Delete'}
+                                                    </Button>
+                                                    <Button variant="ghost" size="sm" onClick={() => setConfirmDeleteId(null)} disabled={isDeleting} className="w-full sm:flex-1 min-w-[120px]">
+                                                      Cancel
+                                                    </Button>
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <>
+                                                <Button variant="outline" size="sm" onClick={() => handleEditClick(entry)} className="w-full sm:flex-1 min-w-[120px]">
+                                                  Edit
+                                                </Button>
+                                                <Button variant="destructive" size="sm" onClick={() => setConfirmDeleteId(entry.id)} className="w-full sm:flex-1 min-w-[120px]">
+                                                    Delete
+                                                </Button>
+                                            </>
+                                        )}
+                                    </div>
+                                </CardFooter>
+                            </Card>
+                        )
+                    })}
+                </div>
+            )}
+        </main>
+    );
 }
