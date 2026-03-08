@@ -161,10 +161,11 @@ export default function GigManagementPage() {
         setEditError(null);
 
         try {
+            const sanitizedTotalFee = sanitizeAmount(editTotalFee);
             await updateGig(editingGigId, {
                 clientName: editClientName,
                 description: editDescription,
-                totalFee: parseFloat(editTotalFee),
+                totalFee: sanitizedTotalFee,
                 dueDate: editDueDate,
             });
             setEditingGigId(null);
