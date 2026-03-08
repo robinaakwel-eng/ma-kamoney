@@ -171,6 +171,8 @@ export default function GigManagementPage() {
 
     const handleEditClick = (gig: Gig) => {
         setEditingGigId(gig.id);
+        setEditingPaymentGigId(null);
+        setEditingPaymentId(null);
         setEditClientName(gig.clientName);
         setEditDescription(gig.description || '');
         setEditTotalFee(String(gig.totalFee));
@@ -224,6 +226,7 @@ export default function GigManagementPage() {
     };
     
     const handleEditPaymentClick = (gig: Gig, payment: Payment) => {
+        setEditingGigId(null);
         setEditingPaymentGigId(gig.id);
         setEditingPaymentId(payment.id);
         setEditPayAmount(String(payment.amount));
@@ -363,7 +366,7 @@ export default function GigManagementPage() {
                                                                         <Label htmlFor={`pay-note-${p.id}`} className="text-xs">Note</Label>
                                                                         <Input id={`pay-note-${p.id}`} value={editPayNote} onChange={e => setEditPayNote(e.target.value)} />
                                                                     </div>
-                                                                    <MBMAllocator amount={sanitizeAmount(editPayAmount)} title="MBM Recalculation" subtitle="Updated routing for this payment" />
+                                                                    <MBMAllocator amount={sanitizeAmount(editPayAmount)} title="MBM Recalculation" subtitle="Updated routing for this payment" compact={true} />
                                                                     <div className="flex gap-2 justify-end">
                                                                         <Button variant="ghost" size="sm" onClick={handleCancelPaymentEdit} disabled={isSubmittingPayEdit}>Cancel</Button>
                                                                         <Button size="sm" onClick={handleUpdatePayment} disabled={isSubmittingPayEdit}>
@@ -473,7 +476,7 @@ export default function GigManagementPage() {
                             <Label htmlFor="note" className="text-right">Note</Label>
                             <Input id="note" value={paymentNote} onChange={(e) => setPaymentNote(e.target.value)} className="col-span-3" placeholder="(Optional)" />
                         </div>
-                        <MBMAllocator amount={sanitizeAmount(paymentAmount)} title="MBM Milestone Split" subtitle="Route this gig payment to your four buckets" />
+                        <MBMAllocator amount={sanitizeAmount(paymentAmount)} title="MBM Milestone Split" subtitle="Route this gig payment to your four buckets" compact={true} />
                     </form>
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={handleClosePaymentModal} disabled={isSubmittingPayment}>Cancel</Button>
