@@ -1,4 +1,3 @@
-
 'use client';
 
 export const createMonthFilter = (month: number, year: number) => (isoDate: string): boolean => {
@@ -26,5 +25,24 @@ export const isoToLocalDate = (iso: string | null | undefined): string => {
         return `${year}-${month}-${day}`;
     } catch (e) {
         return '';
+    }
+};
+
+export const isLastMonth = (isoDate: string) => {
+    if (!isoDate) return false;
+    const now = new Date();
+    const lastMonthNum = now.getMonth() === 0 ? 11 : now.getMonth() - 1;
+    const lastMonthYear = now.getMonth() === 0 ? now.getFullYear() - 1 : now.getFullYear();
+    return createMonthFilter(lastMonthNum, lastMonthYear)(isoDate);
+};
+
+export const isLast30Days = (isoDate: string) => {
+    if (!isoDate) return false;
+    try {
+        const d = new Date(isoDate).getTime();
+        const thirtyDaysAgo = new Date().getTime() - (30 * 24 * 60 * 60 * 1000);
+        return d >= thirtyDaysAgo;
+    } catch(e) {
+        return false;
     }
 };
