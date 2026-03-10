@@ -1,7 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, ReactNode, useMemo, useCallback } from 'react';
-import { collection, onSnapshot, Timestamp, Unsubscribe, DocumentData, QueryDocumentSnapshot, writeBatch, doc, arrayUnion, updateDoc, deleteDoc } from 'firebase/firestore';
+import { collection, onSnapshot, Unsubscribe, DocumentData, QueryDocumentSnapshot, writeBatch, doc, arrayUnion, updateDoc, deleteDoc, query, where, getDocs } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuthContext } from './AuthContext';
 import { sanitizeAmount, sanitizeDate, sanitizeString, sanitizeTier } from '@/lib/sanitizers';
@@ -31,6 +31,8 @@ const toIncome = (doc: QueryDocumentSnapshot<DocumentData>): Income => {
     date: sanitizeDate(data.date),
     type: data.type,
     notes: data.notes,
+    linkedGigId: data.linkedGigId,
+    linkedPaymentId: data.linkedPaymentId,
   };
 };
 
@@ -94,6 +96,8 @@ interface FinancialContextType {
   updateGig: (gigId: string, updates: Partial<Pick<Gig, 'clientName' | 'description' | 'totalFee' | 'dueDate'>>) => Promise<void>;
   deleteGig: (gigId: string) => Promise<void>;
   updateGigPayment: (gigId: string, paymentId: string, newAmount: number, newDate: string, newNote?: string) => Promise<void>;
+  deleteGigPayment: (gigId: string, paymentId: string) => Promise<void>;
+  migrateGigPaymentLinks: () => Promise<void>;
   deleteIncome: (id: string) => Promise<void>;
   updateIncome: (id: string, updates: Partial<Pick<Income, 'amount' | 'source' | 'date' | 'notes'>>) => Promise<void>;
 }
@@ -132,17 +136,21 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
     if (safeAmount <= 0) throw new Error("Payment amount must be positive");
     
     const batch = writeBatch(db);
+    const newPaymentId = crypto.randomUUID();
+
+    // 1. Update Gig with new payment
     const gigRef = doc(db, `users/${user.uid}/gigs`, gigId);
-    batch.update(gigRef, {
-        payments: arrayUnion({
-            id: crypto.randomUUID(),
-            amount: safeAmount,
-            date: sanitizeDate(date),
-            note: sanitizeString(note),
-        })
-    });
+    const newPaymentObject = {
+        id: newPaymentId,
+        amount: safeAmount,
+        date: sanitizeDate(date),
+        note: sanitizeString(note),
+    };
+    batch.update(gigRef, { payments: arrayUnion(newPaymentObject) });
+
+    // 2. Create linked Income document
     const incomeColRef = collection(db, `users/${user.uid}/income`);
-    const newIncomeRef = doc(incomeColRef);
+    const newIncomeRef = doc(incomeColRef); // Auto-generate ID for income doc
     batch.set(newIncomeRef, {
         userId: user.uid,
         amount: safeAmount,
@@ -150,12 +158,14 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
         source: gigName,
         type: 'Gig Payout',
         notes: `Payment for gig: ${gigName}${note ? ` - ${note}` : ''}`,
+        linkedGigId: gigId,
+        linkedPaymentId: newPaymentId,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
     });
     try {
         await batch.commit();
-        toast({ title: "Payment Recorded", description: `Payment for ${gigName} has been successfully recorded.` });
+        toast({ title: "Payment Recorded", description: `Payment for ${gigName} has been successfully recorded and income synced.` });
     } catch (e: any) {
         console.error("Error recording payment:", e);
         toast({ variant: "destructive", title: "Error", description: `Failed to record payment: ${e.message}` });
@@ -178,9 +188,7 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
 
   const updateGig = useCallback(async (gigId: string, updates: Partial<Pick<Gig, 'clientName' | 'description' | 'totalFee' | 'dueDate'>>) => {
     if (!user?.uid) throw new Error("User not authenticated.");
-    const gigToUpdate = gigs.find(g => g.id === gigId);
-    if (!gigToUpdate) throw new Error("Gig not found.");
-
+    
     const sanitizedUpdates: { [key: string]: any } = {};
     if (updates.clientName !== undefined) sanitizedUpdates.clientName = sanitizeString(updates.clientName);
     if (updates.description !== undefined) sanitizedUpdates.description = sanitizeString(updates.description);
@@ -200,7 +208,7 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
         toast({ variant: "destructive", title: "Update Failed", description: error.message || "An unknown error occurred." });
         throw error;
     }
-  }, [user, gigs, toast]);
+  }, [user, toast]);
 
   const deleteGig = useCallback(async (gigId: string) => {
     if (!user?.uid) throw new Error("User not authenticated.");
@@ -224,29 +232,45 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
     if (!user?.uid) throw new Error("User not authenticated.");
 
     const gig = gigs.find(g => g.id === gigId);
-    if (!gig) {
-      throw new Error("Gig not found.");
-    }
+    if (!gig) throw new Error("Gig not found.");
+
+    const safeAmount = sanitizeAmount(newAmount);
+    const safeDate = sanitizeDate(newDate);
+    const safeNote = sanitizeString(newNote);
 
     const updatedPayments = gig.payments.map(p => {
       if (p.id === paymentId) {
-        return {
-          id: p.id,
-          amount: sanitizeAmount(newAmount),
-          date: sanitizeDate(newDate),
-          note: sanitizeString(newNote)
-        };
+        return { id: p.id, amount: safeAmount, date: safeDate, note: safeNote };
       }
       return p;
     });
 
+    const batch = writeBatch(db);
+
     const gigRef = doc(db, `users/${user.uid}/gigs`, gigId);
-    try {
-      await updateDoc(gigRef, {
+    batch.update(gigRef, {
         payments: updatedPayments,
         updatedAt: new Date().toISOString()
-      });
-      toast({ title: "Payment Updated", description: "The payment details have been successfully updated." });
+    });
+
+    const incomeColRef = collection(db, `users/${user.uid}/income`);
+    const q = query(incomeColRef, where("linkedPaymentId", "==", paymentId));
+    
+    try {
+        const incomeSnap = await getDocs(q);
+        if (!incomeSnap.empty) {
+            const incomeDocRef = incomeSnap.docs[0].ref;
+            batch.update(incomeDocRef, {
+                amount: safeAmount,
+                date: safeDate,
+                notes: `Payment for gig: ${gig.clientName}${safeNote ? ` - ${safeNote}` : ''}`,
+                updatedAt: new Date().toISOString(),
+            });
+        }
+        
+        await batch.commit();
+        toast({ title: "Payment Updated", description: "The payment has been updated and the income record synced." });
+
     } catch (error: any) {
       console.error("[Financial] updateGigPayment failed:", error);
       toast({ variant: "destructive", title: "Update Failed", description: error.message || "An unknown error occurred." });
@@ -254,8 +278,53 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
     }
   }, [user, gigs, toast]);
 
+  const deleteGigPayment = useCallback(async (gigId: string, paymentId: string) => {
+    if (!user?.uid) throw new Error("User not authenticated.");
+
+    const gig = gigs.find(g => g.id === gigId);
+    if (!gig) throw new Error("Gig not found.");
+
+    const updatedPayments = gig.payments.filter(p => p.id !== paymentId);
+
+    const batch = writeBatch(db);
+    
+    const gigRef = doc(db, `users/${user.uid}/gigs`, gigId);
+    batch.update(gigRef, {
+      payments: updatedPayments,
+      updatedAt: new Date().toISOString(),
+    });
+
+    const incomeColRef = collection(db, `users/${user.uid}/income`);
+    const q = query(incomeColRef, where("linkedPaymentId", "==", paymentId));
+    
+    try {
+      const incomeSnap = await getDocs(q);
+      if (!incomeSnap.empty) {
+        const incomeDocRef = incomeSnap.docs[0].ref;
+        batch.delete(incomeDocRef);
+      }
+
+      await batch.commit();
+      toast({ title: "Payment Deleted", description: "The payment and its linked income record have been deleted." });
+
+    } catch (error: any) {
+      console.error("[Financial] deleteGigPayment failed:", error);
+      toast({ variant: "destructive", title: "Deletion Failed", description: error.message || "Could not delete payment." });
+      throw error;
+    }
+  }, [user, gigs, toast]);
+
   const deleteIncome = useCallback(async (id: string) => {
     if (!user?.uid) throw new Error("User not authenticated.");
+    const incomeToDelete = income.find(i => i.id === id);
+    if (incomeToDelete?.linkedPaymentId) {
+      toast({
+        variant: 'destructive',
+        title: 'Action Blocked',
+        description: 'This is a synced gig payment. Please delete it from the Gig Management page to keep data consistent.'
+      });
+      throw new Error("Cannot delete a synced income entry directly.");
+    }
     const incomeRef = doc(db, `users/${user.uid}/income`, id);
     try {
         await deleteDoc(incomeRef);
@@ -269,7 +338,7 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
         });
         throw error;
     }
-  }, [user, toast]);
+  }, [user, income, toast]);
 
   const updateIncome = useCallback(async (id: string, updates: Partial<Pick<Income, 'amount' | 'source' | 'date' | 'notes'>>) => {
       if (!user?.uid) throw new Error("User not authenticated.");
@@ -294,6 +363,70 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
       }
   }, [user, toast]);
 
+  const migrateGigPaymentLinks = useCallback(async () => {
+    if (!user?.uid || gigs.length === 0) {
+      toast({ title: "Migration Skipped", description: "Not logged in or no gigs to migrate." });
+      return;
+    }
+
+    const batch = writeBatch(db);
+    let linksCreated = 0;
+    const incomeColRef = collection(db, `users/${user.uid}/income`);
+
+    try {
+      for (const gig of gigs) {
+        for (const payment of gig.payments) {
+          const q = query(
+            incomeColRef,
+            where("type", "==", "Gig Payout"),
+            where("amount", "==", payment.amount),
+            where("source", "==", gig.clientName),
+            where("linkedPaymentId", "==", null)
+          );
+          
+          const incomeSnap = await getDocs(q);
+          
+          if (!incomeSnap.empty) {
+            let bestMatch = null;
+            let smallestDiff = Infinity;
+            const paymentDate = new Date(payment.date).getTime();
+
+            incomeSnap.forEach(doc => {
+              const incomeDate = new Date(sanitizeDate(doc.data().date)).getTime();
+              const diff = Math.abs(paymentDate - incomeDate);
+
+              if (diff < smallestDiff) {
+                smallestDiff = diff;
+                bestMatch = doc;
+              }
+            });
+
+            if (bestMatch) {
+              const incomeRef = bestMatch.ref;
+              batch.update(incomeRef, {
+                linkedGigId: gig.id,
+                linkedPaymentId: payment.id,
+              });
+              linksCreated++;
+            }
+          }
+        }
+      }
+
+      if (linksCreated > 0) {
+        await batch.commit();
+        toast({ title: "Migration Complete", description: `${linksCreated} legacy gig payments have been linked to income records.` });
+      } else {
+        toast({ title: "Migration Complete", description: "No unlinked legacy payments were found." });
+      }
+
+    } catch (error: any) {
+      console.error("[Financial] migrateGigPaymentLinks failed:", error);
+      toast({ variant: "destructive", title: "Migration Failed", description: error.message || "An unknown error occurred during migration." });
+    }
+  }, [user, gigs, toast]);
+
+
   useEffect(() => {
     if (!user?.uid || !db) {
       setExpenses([]); setIncome([]); setGigs([]);
@@ -310,9 +443,21 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
   const value = useMemo(() => ({
     expenses, income, gigs, isLoadingFinancials,
     totalExpenses, tier1Total, tier2Total, tier3Total, pendingReceivables,
-    recordGigPayment, toggleGigFaultStatus, updateGig, deleteGig, updateGigPayment,
-    deleteIncome, updateIncome
-  }), [expenses, income, gigs, isLoadingFinancials, totalExpenses, tier1Total, tier2Total, tier3Total, pendingReceivables, recordGigPayment, toggleGigFaultStatus, updateGig, deleteGig, updateGigPayment, deleteIncome, updateIncome]);
+    recordGigPayment, 
+    toggleGigFaultStatus, 
+    updateGig, 
+    deleteGig, 
+    updateGigPayment,
+    deleteGigPayment,
+    deleteIncome, 
+    updateIncome,
+    migrateGigPaymentLinks,
+  }), [
+    expenses, income, gigs, isLoadingFinancials, 
+    totalExpenses, tier1Total, tier2Total, tier3Total, pendingReceivables, 
+    recordGigPayment, toggleGigFaultStatus, updateGig, deleteGig, updateGigPayment, deleteGigPayment,
+    deleteIncome, updateIncome, migrateGigPaymentLinks
+  ]);
 
   return (
     <FinancialContext.Provider value={value}>

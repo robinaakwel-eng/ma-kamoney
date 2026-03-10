@@ -17,7 +17,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
-import { Loader2, AlertCircle, Pencil } from 'lucide-react';
+import { Loader2, AlertCircle, Pencil, Trash2 } from 'lucide-react';
 import { sanitizeAmount } from '@/lib/sanitizers';
 import type { Gig, Payment } from '@/types';
 import { MBMAllocator } from '@/components/MBMAllocator';
@@ -30,7 +30,7 @@ const formatUGX = (amount: number) => {
 export default function GigManagementPage() {
     const { user, isLoading } = useAuthContext();
     const router = useRouter();
-    const { gigs, toggleGigFaultStatus, isLoadingFinancials, recordGigPayment, updateGig, deleteGig, updateGigPayment } = useFinancials();
+    const { gigs, toggleGigFaultStatus, isLoadingFinancials, recordGigPayment, updateGig, deleteGig, updateGigPayment, deleteGigPayment } = useFinancials();
     const { toast } = useToast();
     const [togglingId, setTogglingId] = useState<string | null>(null);
 
@@ -58,6 +58,10 @@ export default function GigManagementPage() {
     const [editPayNote, setEditPayNote] = useState('');
     const [isSubmittingPayEdit, setIsSubmittingPayEdit] = useState(false);
     const [editPayError, setEditPayError] = useState<string | null>(null);
+    
+    // Delete Payment State
+    const [confirmDeletePaymentId, setConfirmDeletePaymentId] = useState<string | null>(null);
+    const [isDeletingPayment, setIsDeletingPayment] = useState(false);
 
     // Delete State
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -352,7 +356,6 @@ export default function GigManagementPage() {
                                                         <li key={p.id}>
                                                             {editingPaymentGigId === gig.id && editingPaymentId === p.id ? (
                                                                 <div className="p-3 bg-muted/50 rounded-lg space-y-4">
-                                                                    <p className="text-xs text-destructive">⚠️ God Mode: Editing this will recalculate the Gig balance. Remember to manually update the bridged entry in your Incomes ledger.</p>
                                                                     {editPayError && <Alert variant="destructive"><AlertDescription>{editPayError}</AlertDescription></Alert>}
                                                                     <div className="space-y-2">
                                                                         <Label htmlFor={`pay-amount-${p.id}`} className="text-xs">Amount</Label>
@@ -375,16 +378,45 @@ export default function GigManagementPage() {
                                                                     </div>
                                                                 </div>
                                                             ) : (
-                                                                <div className="flex justify-between items-center text-sm">
-                                                                    <div>
-                                                                        <p className="font-mono">{formatUGX(p.amount)}</p>
-                                                                        <p className="text-xs text-muted-foreground">{format(new Date(p.date), 'PPP')}</p>
-                                                                        {p.note && <p className="text-xs italic text-muted-foreground">"{p.note}"</p>}
+                                                                <>
+                                                                    <div className="flex justify-between items-center text-sm">
+                                                                        <div>
+                                                                            <p className="font-mono">{formatUGX(p.amount)}</p>
+                                                                            <p className="text-xs text-muted-foreground">{format(new Date(p.date), 'PPP')}</p>
+                                                                            {p.note && <p className="text-xs italic text-muted-foreground">"{p.note}"</p>}
+                                                                        </div>
+                                                                         <div className="flex items-center">
+                                                                            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleEditPaymentClick(gig, p)}>
+                                                                                <Pencil className="h-4 w-4" />
+                                                                            </Button>
+                                                                             <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive/70 hover:text-destructive" onClick={() => setConfirmDeletePaymentId(p.id)}>
+                                                                                <Trash2 className="h-4 w-4" />
+                                                                            </Button>
+                                                                        </div>
                                                                     </div>
-                                                                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleEditPaymentClick(gig, p)}>
-                                                                        <Pencil className="h-4 w-4" />
-                                                                    </Button>
-                                                                </div>
+                                                                    {confirmDeletePaymentId === p.id && (
+                                                                        <div className="mt-2 p-3 bg-destructive/10 border border-destructive/20 rounded-lg text-sm">
+                                                                            <p className="font-semibold mb-2">Delete this payment?</p>
+                                                                            <p className="text-xs text-destructive mb-3">This will also delete the linked income record. This cannot be undone.</p>
+                                                                            <div className="flex gap-2 justify-end">
+                                                                                <Button size="sm" variant="ghost" onClick={() => setConfirmDeletePaymentId(null)} disabled={isDeletingPayment}>Cancel</Button>
+                                                                                <Button size="sm" variant="destructive" onClick={async () => {
+                                                                                    setIsDeletingPayment(true);
+                                                                                    try {
+                                                                                        await deleteGigPayment(gig.id, p.id);
+                                                                                        setConfirmDeletePaymentId(null);
+                                                                                    } catch (e) {
+                                                                                        // toast is handled in context
+                                                                                    } finally {
+                                                                                        setIsDeletingPayment(false);
+                                                                                    }
+                                                                                }} disabled={isDeletingPayment}>
+                                                                                    {isDeletingPayment ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Yes, Delete'}
+                                                                                </Button>
+                                                                            </div>
+                                                                        </div>
+                                                                    )}
+                                                                </>
                                                             )}
                                                         </li>
                                                     ))}

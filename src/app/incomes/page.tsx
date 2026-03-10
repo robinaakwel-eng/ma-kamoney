@@ -13,7 +13,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Loader2, AlertCircle } from 'lucide-react';
+import { Loader2, AlertCircle, Info } from 'lucide-react';
 import { sanitizeAmount } from '@/lib/sanitizers';
 import type { Income } from '@/types';
 
@@ -107,11 +107,8 @@ export default function IncomesLedgerPage() {
             await deleteIncome(id);
             setConfirmDeleteId(null);
         } catch (error: any) {
-            toast({
-                variant: 'destructive',
-                title: 'Deletion Failed',
-                description: error.message || 'Could not delete income entry.'
-            });
+            // Toast is handled in context
+            setConfirmDeleteId(null); // still close on error
         } finally {
             setIsDeleting(false);
         }
@@ -141,7 +138,7 @@ export default function IncomesLedgerPage() {
             ) : (
                 <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
                     {sortedIncome.map((entry) => {
-                        const isGigPayment = entry.type === 'Gig Payout';
+                        const isGigPayment = !!entry.linkedPaymentId;
 
                         return (
                             <Card key={entry.id} className={`flex flex-col transition-colors ${editingIncomeId === entry.id ? 'ring-2 ring-primary' : ''}`}>
@@ -164,11 +161,11 @@ export default function IncomesLedgerPage() {
                                     {editingIncomeId === entry.id ? (
                                         <div className="space-y-4">
                                             {isGigPayment && (
-                                                <Alert variant="destructive">
-                                                    <AlertCircle className="h-4 w-4" />
-                                                    <AlertTitle>God Mode</AlertTitle>
+                                                <Alert>
+                                                    <Info className="h-4 w-4" />
+                                                    <AlertTitle>Synced Payment</AlertTitle>
                                                     <AlertDescription>
-                                                        This is a bridged Gig Payment. Changes here will NOT automatically sync back to the originating gig. Update the gig manually.
+                                                        To edit or delete this payment safely, use the Gig Management page for automatic sync. Editing here only updates this income record.
                                                     </AlertDescription>
                                                 </Alert>
                                             )}
@@ -214,24 +211,32 @@ export default function IncomesLedgerPage() {
                                             </div>
                                         ) : confirmDeleteId === entry.id ? (
                                             <div className="w-full">
-                                                <p className="text-sm w-full mb-2">Permanently delete this entry?</p>
-                                                {isGigPayment && (
-                                                    <Alert variant="destructive" className="mb-2">
-                                                        <AlertCircle className="h-4 w-4" />
-                                                        <AlertTitle>God Mode Warning</AlertTitle>
-                                                        <AlertDescription>
-                                                          This is a bridged Gig Payment. Deleting it will NOT update the original gig.
-                                                        </AlertDescription>
-                                                    </Alert>
+                                                {isGigPayment ? (
+                                                    <>
+                                                        <Alert variant="destructive" className="mb-2">
+                                                            <AlertCircle className="h-4 w-4" />
+                                                            <AlertTitle>Action Blocked</AlertTitle>
+                                                            <AlertDescription>
+                                                            This is a synced gig payment. Please delete it from the Gig Management page.
+                                                            </AlertDescription>
+                                                        </Alert>
+                                                        <Button variant="outline" size="sm" onClick={() => setConfirmDeleteId(null)} className="w-full">
+                                                            OK
+                                                        </Button>
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <p className="text-sm w-full mb-2">Permanently delete this entry?</p>
+                                                        <div className="flex flex-wrap items-center gap-2 w-full">
+                                                            <Button variant="destructive" size="sm" onClick={() => handleDeleteIncome(entry.id)} disabled={isDeleting} className="w-full sm:flex-1 min-w-[120px]">
+                                                            {isDeleting ? <Loader2 className="h-4 w-4 animate-spin"/> : 'Yes, Delete'}
+                                                            </Button>
+                                                            <Button variant="ghost" size="sm" onClick={() => setConfirmDeleteId(null)} disabled={isDeleting} className="w-full sm:flex-1 min-w-[120px]">
+                                                            Cancel
+                                                            </Button>
+                                                        </div>
+                                                    </>
                                                 )}
-                                                <div className="flex flex-wrap items-center gap-2 w-full">
-                                                    <Button variant="destructive" size="sm" onClick={() => handleDeleteIncome(entry.id)} disabled={isDeleting} className="w-full sm:flex-1 min-w-[120px]">
-                                                      {isDeleting ? <Loader2 className="h-4 w-4 animate-spin"/> : 'Yes, Delete'}
-                                                    </Button>
-                                                    <Button variant="ghost" size="sm" onClick={() => setConfirmDeleteId(null)} disabled={isDeleting} className="w-full sm:flex-1 min-w-[120px]">
-                                                      Cancel
-                                                    </Button>
-                                                </div>
                                             </div>
                                         ) : (
                                             <>

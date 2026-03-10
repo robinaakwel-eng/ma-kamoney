@@ -22,6 +22,8 @@ export type Income = {
   date: string; // ISO 8601 string
   type?: 'Gig Payout' | 'Salary' | 'Gift' | 'Other';
   notes?: string;
+  linkedGigId?: string;
+  linkedPaymentId?: string;
   createdAt?: string; // ISO 8601 string
   updatedAt?: string; // ISO 8601 string
 };
