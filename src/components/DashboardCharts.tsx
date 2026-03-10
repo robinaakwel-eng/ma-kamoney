@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useMemo } from 'react';
@@ -19,7 +20,8 @@ import {
 } from 'recharts';
 import {
     ChartContainer,
-} from "@/components/ui/chart"
+} from "@/components/ui/chart";
+import { createMonthFilter, getCurrentMonthName } from '@/lib/dateUtils';
 
 const formatUGX = (value: number) => `UGX ${value.toLocaleString('en-US')}`;
 
@@ -226,16 +228,11 @@ function MBMHealthChart({ monthFilter, monthName }: { monthFilter: (isoDate: str
 }
 
 export function DashboardCharts() {
-    const createMonthFilter = (month: number, year: number) => (isoDate: string) => {
-        const d = new Date(isoDate);
-        return d.getMonth() === month && d.getFullYear() === year;
-    };
-    
     const now = new Date();
     const currentMonth = now.getMonth();
     const currentYear = now.getFullYear();
     const isCurrentMonth = useMemo(() => createMonthFilter(currentMonth, currentYear), [currentMonth, currentYear]);
-    const monthName = now.toLocaleString('en-UG', { month: 'long' });
+    const monthName = useMemo(() => getCurrentMonthName(), []);
 
     return (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 my-6">

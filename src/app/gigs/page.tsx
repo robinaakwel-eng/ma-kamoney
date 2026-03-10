@@ -1,6 +1,7 @@
+
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { format } from 'date-fns';
@@ -19,6 +20,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Loader2, AlertCircle, Pencil, Trash2 } from 'lucide-react';
 import { sanitizeAmount } from '@/lib/sanitizers';
+import { isoToLocalDate } from '@/lib/dateUtils';
 import type { Gig, Payment } from '@/types';
 import { MBMAllocator } from '@/components/MBMAllocator';
 
@@ -27,6 +29,8 @@ const formatUGX = (amount: number) => {
     return `UGX ${amount.toLocaleString('en-US')}`;
 };
 
+type GigViewMode = 'all' | 'active' | 'paid' | 'faulted';
+
 export default function GigManagementPage() {
     const { user, isLoading } = useAuthContext();
     const router = useRouter();
@@ -34,6 +38,9 @@ export default function GigManagementPage() {
     const { toast } = useToast();
     const [togglingId, setTogglingId] = useState<string | null>(null);
 
+    // View State
+    const [viewMode, setViewMode] = useState<GigViewMode>('all');
+    
     // Payment Modal State
     const [activePaymentGigId, setActivePaymentGigId] = useState<string | null>(null);
     const [paymentAmount, setPaymentAmount] = useState('');
@@ -68,27 +75,9 @@ export default function GigManagementPage() {
     const [isDeleting, setIsDeleting] = useState(false);
 
     const getLocalToday = () => {
-       const d = new Date();
-       const yyyy = d.getFullYear();
-       const mm = String(d.getMonth() + 1).padStart(2, "0");
-       const dd = String(d.getDate()).padStart(2, "0");
-       return `${yyyy}-${mm}-${dd}`;
+       return isoToLocalDate(new Date().toISOString());
     };
     const [paymentDate, setPaymentDate] = useState(getLocalToday());
-
-    const toInputDate = (isoString: string) => {
-        if (!isoString) return '';
-        try {
-            const date = new Date(isoString);
-            if (isNaN(date.getTime())) return '';
-            const year = date.getFullYear();
-            const month = String(date.getMonth() + 1).padStart(2, '0');
-            const day = String(date.getDate()).padStart(2, '0');
-            return `${year}-${month}-${day}`;
-        } catch (e) {
-            return '';
-        }
-    };
     
     useEffect(() => {
         if (!isLoading && !user) {
@@ -234,7 +223,7 @@ export default function GigManagementPage() {
         setEditingPaymentGigId(gig.id);
         setEditingPaymentId(payment.id);
         setEditPayAmount(String(payment.amount));
-        setEditPayDate(toInputDate(payment.date));
+        setEditPayDate(isoToLocalDate(payment.date));
         setEditPayNote(payment.note || '');
         setEditPayError(null);
     };
@@ -260,7 +249,15 @@ export default function GigManagementPage() {
             setIsSubmittingPayEdit(false);
         }
     };
+    
+    const filteredGigs = useMemo(() => {
+        if (viewMode === 'all') return gigs;
+        if (viewMode === 'active') return gigs.filter(g => g.status === 'pending' || g.status === 'partial');
+        return gigs.filter(g => g.status === viewMode);
+    }, [gigs, viewMode]);
 
+    const pipelineValue = useMemo(() => filteredGigs.reduce((sum, g) => sum + g.totalFee, 0), [filteredGigs]);
+    
     if (isLoading || isLoadingFinancials || !user) {
         return <FullScreenLoader />;
     }
@@ -280,17 +277,39 @@ export default function GigManagementPage() {
     return (
         <main className="space-y-6">
             <h1 className="text-3xl font-bold tracking-tight">Gig Management</h1>
+
+            <div className="flex items-center gap-2">
+                <Button variant={viewMode === 'all' ? 'default' : 'outline'} onClick={() => setViewMode('all')}>All</Button>
+                <Button variant={viewMode === 'active' ? 'default' : 'outline'} onClick={() => setViewMode('active')}>Active</Button>
+                <Button variant={viewMode === 'paid' ? 'default' : 'outline'} onClick={() => setViewMode('paid')}>Paid</Button>
+                <Button variant={viewMode === 'faulted' ? 'default' : 'outline'} onClick={() => setViewMode('faulted')}>Faulted</Button>
+            </div>
             
-            {gigs.length === 0 ? (
+            <div className="grid gap-4 md:grid-cols-2">
+                 <Card>
+                    <CardHeader className="pb-2">
+                        <CardDescription>Pipeline Value</CardDescription>
+                        <CardTitle className="text-4xl">{formatUGX(pipelineValue)}</CardTitle>
+                    </CardHeader>
+                </Card>
+                <Card>
+                    <CardHeader className="pb-2">
+                        <CardDescription>Gig Count</CardDescription>
+                        <CardTitle className="text-4xl">{filteredGigs.length}</CardTitle>
+                    </CardHeader>
+                </Card>
+            </div>
+            
+            {filteredGigs.length === 0 ? (
                  <div className="text-center p-8 text-slate-400 border-2 border-dashed rounded-lg">
-                    No gigs logged yet. Add your first gig from the{' '}
+                    No gigs for this status. Add a gig from the{' '}
                     <Link href="/cash-flow" className="text-primary underline">
                         Cash Flow & Gigs
                     </Link> page.
                 </div>
             ) : (
                 <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-                    {gigs.map((gig) => (
+                    {filteredGigs.map((gig) => (
                         <Card key={gig.id} className={`flex flex-col transition-colors ${gig.isFaulted ? 'bg-muted/30 border-dashed' : ''} ${editingGigId === gig.id ? 'ring-2 ring-primary' : ''}`}>
                             <CardHeader>
                                 {editingGigId !== gig.id && (

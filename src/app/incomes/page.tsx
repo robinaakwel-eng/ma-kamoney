@@ -1,6 +1,7 @@
+
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { format } from 'date-fns';
 import { useAuthContext } from '@/contexts/AuthContext';
@@ -15,25 +16,12 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Loader2, AlertCircle, Info } from 'lucide-react';
 import { sanitizeAmount } from '@/lib/sanitizers';
+import { createMonthFilter, getCurrentMonthName, isoToLocalDate } from '@/lib/dateUtils';
 import type { Income } from '@/types';
 
 const formatUGX = (amount: number) => {
     if (typeof amount !== 'number') return `UGX 0`;
     return `UGX ${amount.toLocaleString('en-US')}`;
-};
-
-const toInputDate = (isoString: string) => {
-    if (!isoString) return '';
-    try {
-        const date = new Date(isoString);
-        if (isNaN(date.getTime())) return '';
-        const year = date.getFullYear();
-        const month = String(date.getMonth() + 1).padStart(2, '0');
-        const day = String(date.getDate()).padStart(2, '0');
-        return `${year}-${month}-${day}`;
-    } catch (e) {
-        return '';
-    }
 };
 
 export default function IncomesLedgerPage() {
@@ -42,7 +30,10 @@ export default function IncomesLedgerPage() {
     const { income, deleteIncome, updateIncome, isLoadingFinancials } = useFinancials();
     const { toast } = useToast();
 
-    // State
+    // View State
+    const [viewMode, setViewMode] = useState<'all' | 'month'>('month');
+
+    // Edit State
     const [editingIncomeId, setEditingIncomeId] = useState<string | null>(null);
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -66,7 +57,7 @@ export default function IncomesLedgerPage() {
         setConfirmDeleteId(null);
         setEditAmount(String(entry.amount));
         setEditSource(entry.source);
-        setEditDate(toInputDate(entry.date));
+        setEditDate(isoToLocalDate(entry.date));
         setEditNotes(entry.notes || '');
         setEditError(null);
     };
@@ -107,19 +98,35 @@ export default function IncomesLedgerPage() {
             await deleteIncome(id);
             setConfirmDeleteId(null);
         } catch (error: any) {
-            // Toast is handled in context
-            setConfirmDeleteId(null); // still close on error
+            setConfirmDeleteId(null);
         } finally {
             setIsDeleting(false);
         }
     };
 
+    const sortedIncome = useMemo(() => 
+        [...income].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()),
+    [income]);
+    
+    // Filtering Logic
+    const now = new Date();
+    const currentMonth = now.getMonth();
+    const currentYear = now.getFullYear();
+    const isCurrentMonth = useMemo(() => createMonthFilter(currentMonth, currentYear), [currentMonth, currentYear]);
+    const monthName = useMemo(() => getCurrentMonthName(), []);
+    
+    const filteredIncome = useMemo(() => 
+        viewMode === 'month' ? sortedIncome.filter(i => isCurrentMonth(i.date)) : sortedIncome,
+    [viewMode, sortedIncome, isCurrentMonth]);
+    
+    const totalShown = useMemo(() => filteredIncome.reduce((sum, i) => sum + i.amount, 0), [filteredIncome]);
+    const fromGigs = useMemo(() => filteredIncome.filter(i => i.type === 'Gig Payout').reduce((sum, i) => sum + i.amount, 0), [filteredIncome]);
+    const manualEntries = useMemo(() => filteredIncome.filter(i => i.type !== 'Gig Payout').reduce((sum, i) => sum + i.amount, 0), [filteredIncome]);
+    
     if (isLoading || isLoadingFinancials || !user) {
         return <FullScreenLoader />;
     }
 
-    const sortedIncome = [...income].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-    
     const getBadgeClass = (isGig: boolean) => {
         return isGig 
             ? 'bg-purple-100 text-purple-800 border-purple-200 dark:bg-purple-900/50 dark:text-purple-300 dark:border-purple-700'
@@ -130,14 +137,42 @@ export default function IncomesLedgerPage() {
         <main className="space-y-6">
             <h1 className="text-3xl font-bold tracking-tight">Income Ledger</h1>
 
-            {sortedIncome.length === 0 ? (
+            <div className="flex items-center gap-2">
+                <Button variant={viewMode === 'month' ? 'default' : 'outline'} onClick={() => setViewMode('month')}>This Month ({monthName})</Button>
+                <Button variant={viewMode === 'all' ? 'default' : 'outline'} onClick={() => setViewMode('all')}>All-Time</Button>
+            </div>
+            
+            <div className="grid gap-4 md:grid-cols-3">
+                 <Card>
+                    <CardHeader className="pb-2">
+                        <CardDescription>Total Shown</CardDescription>
+                        <CardTitle className="text-4xl">{formatUGX(totalShown)}</CardTitle>
+                    </CardHeader>
+                </Card>
+                <Card>
+                    <CardHeader className="pb-2">
+                        <CardDescription>From Gigs</CardDescription>
+                        <CardTitle className="text-4xl">{formatUGX(fromGigs)}</CardTitle>
+                    </CardHeader>
+                </Card>
+                <Card>
+                    <CardHeader className="pb-2">
+                        <CardDescription>Manual Entries</CardDescription>
+                        <CardTitle className="text-4xl">{formatUGX(manualEntries)}</CardTitle>
+                    </CardHeader>
+                </Card>
+            </div>
+
+
+            {filteredIncome.length === 0 ? (
                 <div className="text-center p-8 text-slate-400 border-2 border-dashed rounded-lg">
-                    No income logged yet. Add manual income from the{' '}
-                    <a href="/cash-flow" className="text-primary underline">Cash Flow</a> page, or record a Gig Payment.
+                    {viewMode === 'month' 
+                        ? `No income logged in ${monthName} yet.`
+                        : "No income logged yet. Add manual income from the Cash Flow page, or record a Gig Payment."}
                 </div>
             ) : (
                 <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-                    {sortedIncome.map((entry) => {
+                    {filteredIncome.map((entry) => {
                         const isGigPayment = !!entry.linkedPaymentId;
 
                         return (

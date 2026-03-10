@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
@@ -16,25 +17,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { Loader2, AlertCircle } from 'lucide-react';
 import { sanitizeAmount, sanitizeString } from '@/lib/sanitizers';
+import { createMonthFilter, getCurrentMonthName, isoToLocalDate } from '@/lib/dateUtils';
 import type { Expense, ExpenseTier } from '@/types';
 
 const formatUGX = (amount: number) => {
     if (typeof amount !== 'number') return `UGX 0`;
     return `UGX ${amount.toLocaleString('en-US')}`;
-};
-
-const toInputDate = (isoString: string) => {
-    if (!isoString) return '';
-    try {
-        const date = new Date(isoString);
-        if (isNaN(date.getTime())) return '';
-        const year = date.getFullYear();
-        const month = String(date.getMonth() + 1).padStart(2, '0');
-        const day = String(date.getDate()).padStart(2, '0');
-        return `${year}-${month}-${day}`;
-    } catch (e) {
-        return '';
-    }
 };
 
 export default function ExpensesLedgerPage() {
@@ -73,7 +61,7 @@ export default function ExpensesLedgerPage() {
         setConfirmDeleteId(null);
         setEditAmount(String(entry.amount));
         setEditCategory(entry.category);
-        setEditDate(toInputDate(entry.date));
+        setEditDate(isoToLocalDate(entry.date));
         setEditTier(entry.tier);
         setEditDescription(entry.description || '');
         setEditError(null);
@@ -124,16 +112,11 @@ export default function ExpensesLedgerPage() {
     };
 
     // Filtering Logic
-    const createMonthFilter = (month: number, year: number) => (isoDate: string) => {
-        const d = new Date(isoDate);
-        return d.getMonth() === month && d.getFullYear() === year;
-    };
-    
     const now = new Date();
     const currentMonth = now.getMonth();
     const currentYear = now.getFullYear();
     const isCurrentMonth = useMemo(() => createMonthFilter(currentMonth, currentYear), [currentMonth, currentYear]);
-    const monthName = now.toLocaleString('en-UG', { month: 'long' });
+    const monthName = useMemo(() => getCurrentMonthName(), []);
 
     const sortedExpenses = useMemo(() => 
         [...expenses].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()),
