@@ -100,6 +100,8 @@ interface FinancialContextType {
   migrateGigPaymentLinks: () => Promise<void>;
   deleteIncome: (id: string) => Promise<void>;
   updateIncome: (id: string, updates: Partial<Pick<Income, 'amount' | 'source' | 'date' | 'notes'>>) => Promise<void>;
+  deleteExpense: (id: string) => Promise<void>;
+  updateExpense: (id: string, updates: Partial<Pick<Expense, 'amount' | 'category' | 'date' | 'tier' | 'description'>>) => Promise<void>;
 }
 
 const FinancialContext = createContext<FinancialContextType | undefined>(undefined);
@@ -362,6 +364,47 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
           throw error;
       }
   }, [user, toast]);
+  
+  const deleteExpense = useCallback(async (id: string) => {
+    if (!user?.uid) throw new Error("User not authenticated.");
+    const expenseRef = doc(db, `users/${user.uid}/expenses`, id);
+    try {
+        await deleteDoc(expenseRef);
+        toast({ title: "Expense Deleted", description: "The expense has been permanently deleted." });
+    } catch(error: any) {
+        console.error("[Financial] deleteExpense failed:", error);
+        toast({
+            variant: 'destructive',
+            title: 'Deletion Failed',
+            description: error.message || 'Could not delete expense entry.'
+        });
+        throw error;
+    }
+  }, [user, toast]);
+
+  const updateExpense = useCallback(async (id: string, updates: Partial<Pick<Expense, 'amount' | 'category' | 'date' | 'tier' | 'description'>>) => {
+      if (!user?.uid) throw new Error("User not authenticated.");
+
+      const sanitized: { [key: string]: any } = {};
+      if (updates.amount !== undefined) sanitized.amount = sanitizeAmount(updates.amount);
+      if (updates.date !== undefined) sanitized.date = sanitizeDate(updates.date);
+      if (updates.category !== undefined) sanitized.category = sanitizeString(updates.category, "Uncategorized");
+      if (updates.tier !== undefined) sanitized.tier = sanitizeTier(updates.tier);
+      if (updates.description !== undefined) sanitized.description = sanitizeString(updates.description);
+      
+      if (Object.keys(sanitized).length === 0) return;
+      sanitized.updatedAt = new Date().toISOString();
+
+      const expenseRef = doc(db, `users/${user.uid}/expenses`, id);
+      try {
+          await updateDoc(expenseRef, sanitized);
+          toast({ title: "Expense Updated", description: "The expense has been successfully updated." });
+      } catch (error: any) {
+          console.error("[Financial] updateExpense failed:", error);
+          toast({ variant: "destructive", title: "Update Failed", description: error.message || "An unknown error occurred." });
+          throw error;
+      }
+  }, [user, toast]);
 
   const migrateGigPaymentLinks = useCallback(async () => {
     if (!user?.uid || gigs.length === 0) {
@@ -451,12 +494,14 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
     deleteGigPayment,
     deleteIncome, 
     updateIncome,
+    deleteExpense,
+    updateExpense,
     migrateGigPaymentLinks,
   }), [
     expenses, income, gigs, isLoadingFinancials, 
     totalExpenses, tier1Total, tier2Total, tier3Total, pendingReceivables, 
     recordGigPayment, toggleGigFaultStatus, updateGig, deleteGig, updateGigPayment, deleteGigPayment,
-    deleteIncome, updateIncome, migrateGigPaymentLinks
+    deleteIncome, updateIncome, deleteExpense, updateExpense, migrateGigPaymentLinks
   ]);
 
   return (
