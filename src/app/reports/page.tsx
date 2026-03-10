@@ -136,7 +136,7 @@ export default function ReportsPage() {
         </div>
 
         <div>
-            <ExecutiveSummary expenses={reportExpenses} income={reportIncome} periodLabel={periodLabel} />
+            <ExecutiveSummary expenses={reportExpenses} income={reportIncome} gigs={reportGigs} periodLabel={periodLabel} />
             <MBMScorecard expenses={reportExpenses} income={reportIncome} periodLabel={periodLabel} />
             <ThreeTierBreakdown expenses={reportExpenses} periodLabel={periodLabel} />
             <GigPipeline gigs={reportGigs} periodLabel={periodLabel} />
