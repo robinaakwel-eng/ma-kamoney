@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useCallback, useState, useRef, useEffect } from 'react';
+import { useMemo, useCallback, useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useFinancials } from '@/contexts/FinancialContext';
@@ -10,6 +10,7 @@ import { ExecutiveSummary } from '@/components/reports/ExecutiveSummary';
 import { MBMScorecard } from '@/components/reports/MBMScorecard';
 import { ThreeTierBreakdown } from '@/components/reports/ThreeTierBreakdown';
 import { GigPipeline } from '@/components/reports/GigPipeline';
+import { Printer, X } from 'lucide-react';
 
 const PrintableReport = dynamic(() => import('@/components/reports/PrintableReport'), { ssr: false });
 
@@ -24,7 +25,7 @@ export default function ReportsPage() {
   const range = (searchParams.get('range') as DateRange) || 'thisMonth';
   const startDate = searchParams.get('start') || '';
   const endDate = searchParams.get('end') || '';
-  const [isPrinting, setIsPrinting] = useState(false);
+  const [showPreview, setShowPreview] = useState(false);
 
   // State setters that update URL
   const setRange = (newRange: DateRange) => {
@@ -87,7 +88,7 @@ export default function ReportsPage() {
     const totalSpend = tier1Spend + tier2Spend + tier3Spend;
     const periodNet = periodIncome - totalSpend;
     
-    const pendingReceivables = reportGigs.filter(g => !g.isFaulted && g.status !== 'paid').reduce((s, g) => s + Number(g.remainingBalance), 0);
+    const pendingReceivables = (reportGigs || []).filter(g => !g.isFaulted && g.status !== 'paid').reduce((s, g) => s + Number(g.remainingBalance), 0);
     
     const fixedLoadPct = periodIncome > 0 ? Math.round((tier1Spend / periodIncome) * 100) : 0;
     const deltaAmount = periodIncome > 0 ? Math.round(Math.abs(((fixedLoadPct - 50) / 100) * periodIncome)) : 0;
@@ -147,84 +148,118 @@ export default function ReportsPage() {
     { label: 'Custom', value: 'custom' },
   ];
 
-  // Print Handlers
-  const printRef = useRef(false);
+  // ESC key listener for modal
   useEffect(() => {
-    if (isPrinting && !printRef.current) {
-      printRef.current = true;
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          window.print();
-          printRef.current = false;
-        });
-      });
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowPreview(false);
+    };
+    if (showPreview) {
+      window.addEventListener('keydown', handleEsc);
     }
-  }, [isPrinting]);
-
-  useEffect(() => {
-    const handleAfterPrint = () => {
-      setIsPrinting(false);
-    };
-    window.addEventListener('afterprint', handleAfterPrint);
     return () => {
-      window.removeEventListener('afterprint', handleAfterPrint);
+      window.removeEventListener('keydown', handleEsc);
     };
-  }, []);
+  }, [showPreview]);
 
   return (
     <main className="p-4 sm:p-6 space-y-8">
-        <div className="print:hidden">
-            <div className="flex justify-between items-center">
-                <h1 className="text-3xl font-bold tracking-tight">Financial Reports</h1>
-                <Button onClick={() => setIsPrinting(true)} disabled={isPrinting}>
-                    {isPrinting ? 'Preparing...' : 'Generate PDF'}
-                </Button>
-            </div>
+      <div>
+          <div className="flex justify-between items-center">
+              <h1 className="text-3xl font-bold tracking-tight">Financial Reports</h1>
+              <button
+                onClick={() => setShowPreview(true)}
+                className="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-lg text-sm flex items-center gap-2"
+              >
+                <Printer className="w-4 h-4" />
+                Generate PDF
+              </button>
+          </div>
 
-            <div className="flex flex-col mt-4">
-                <div className="flex items-center gap-2 flex-wrap">
-                    {dateRanges.map(({label, value}) => (
-                        <Button 
-                            key={value}
-                            variant={range === value ? 'default' : 'outline'}
-                            onClick={() => setRange(value)}
-                        >
-                            {label}
-                        </Button>
-                    ))}
-                </div>
+          <div className="flex flex-col mt-4">
+              <div className="flex items-center gap-2 flex-wrap">
+                  {dateRanges.map(({label, value}) => (
+                      <Button 
+                          key={value}
+                          variant={range === value ? 'default' : 'outline'}
+                          onClick={() => setRange(value)}
+                      >
+                          {label}
+                      </Button>
+                  ))}
+              </div>
 
-                {range === 'custom' && (
-                    <div className="flex flex-col gap-2 mt-4 animate-in fade-in slide-in-from-top-2">
-                        <div className="flex gap-4 items-center flex-wrap">
-                            <input type="date" value={startDate} max={endDate || today} onChange={(e) => setCustomDate('start', e.target.value)} className="bg-slate-800 text-white p-2 rounded-lg border border-slate-700 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
-                            <span className="text-slate-400 text-sm">to</span>
-                            <input type="date" value={endDate} min={startDate} max={today} onChange={(e) => setCustomDate('end', e.target.value)} className="bg-slate-800 text-white p-2 rounded-lg border border-slate-700 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
-                        </div>
-                        {isInvalidRange && <p className="text-red-400 text-sm mt-1">⚠️ Start date must be before end date.</p>}
-                    </div>
-                )}
-            </div>
+              {range === 'custom' && (
+                  <div className="flex flex-col gap-2 mt-4 animate-in fade-in slide-in-from-top-2">
+                      <div className="flex gap-4 items-center flex-wrap">
+                          <input type="date" value={startDate} max={endDate || today} onChange={(e) => setCustomDate('start', e.target.value)} className="bg-slate-800 text-white p-2 rounded-lg border border-slate-700 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+                          <span className="text-slate-400 text-sm">to</span>
+                          <input type="date" value={endDate} min={startDate} max={today} onChange={(e) => setCustomDate('end', e.target.value)} className="bg-slate-800 text-white p-2 rounded-lg border border-slate-700 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+                      </div>
+                      {isInvalidRange && <p className="text-red-400 text-sm mt-1">⚠️ Start date must be before end date.</p>}
+                  </div>
+              )}
+          </div>
 
-            <div className="mt-8">
-                <ExecutiveSummary metrics={metrics} periodLabel={periodLabel} />
-                <MBMScorecard expenses={reportExpenses} income={reportIncome} periodLabel={periodLabel} />
-                <ThreeTierBreakdown expenses={reportExpenses} periodLabel={periodLabel} />
-                <GigPipeline gigs={reportGigs} periodLabel={periodLabel} />
+          <div className="mt-8">
+              <ExecutiveSummary metrics={metrics} periodLabel={periodLabel} />
+              <MBMScorecard expenses={reportExpenses} income={reportIncome} periodLabel={periodLabel} />
+              <ThreeTierBreakdown expenses={reportExpenses} periodLabel={periodLabel} />
+              <GigPipeline gigs={reportGigs} periodLabel={periodLabel} />
+          </div>
+      </div>
+      
+      {showPreview && (
+        <div 
+          className="fixed inset-0 z-[9999] bg-black/80 flex flex-col print:bg-white"
+          onClick={() => setShowPreview(false)}
+        >
+          {/* Sticky toolbar - hidden when printing */}
+          <div 
+            className="print:hidden bg-slate-900 border-b border-slate-700 px-6 py-3 flex justify-between items-center flex-shrink-0"
+            onClick={e => e.stopPropagation()}
+          >
+            <div>
+              <h2 className="text-white font-bold">
+                Report Preview
+              </h2>
+              <p className="text-slate-400 text-xs">
+                {periodLabel}
+              </p>
             </div>
+            <div className="flex gap-3">
+              <button
+                onClick={() => window.print()}
+                className="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-lg text-sm flex items-center gap-2"
+              >
+                <Printer className="w-4 h-4" />
+                Print / Save as PDF
+              </button>
+              <button
+                onClick={() => setShowPreview(false)}
+                className="bg-slate-700 hover:bg-slate-600 text-white px-4 py-2 rounded-lg text-sm flex items-center gap-2"
+              >
+                <X className="w-4 h-4" />
+                Cancel
+              </button>
+            </div>
+          </div>
+
+          {/* Scrollable preview area */}
+          <div 
+            className="flex-1 overflow-y-auto bg-gray-100 p-6 print:p-0 print:bg-white"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="max-w-4xl mx-auto bg-white shadow-2xl rounded-lg min-h-screen p-8 print:shadow-none print:rounded-none">
+              <PrintableReport
+                expenses={reportExpenses}
+                income={reportIncome}
+                gigs={reportGigs}
+                periodLabel={periodLabel}
+              />
+            </div>
+          </div>
         </div>
-
-        {isPrinting && (
-            <div className="hidden print:block fixed inset-0 bg-white z-[9999] overflow-auto" style={{ isolation: 'isolate' }}>
-                <PrintableReport
-                    expenses={reportExpenses}
-                    income={reportIncome}
-                    gigs={reportGigs}
-                    periodLabel={periodLabel}
-                    metrics={metrics}
-                />
-            </div>
-        )}
+      )}
     </main>
   );
 }

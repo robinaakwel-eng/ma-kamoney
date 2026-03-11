@@ -86,3 +86,17 @@ body {
     @apply bg-background text-foreground;
   }
 }
+
+@media print {
+  body > * { display: none !important; }
+  .fixed.inset-0 { 
+    position: static !important;
+    background: white !important;
+  }
+  .print\:hidden { display: none !important; }
+  .bg-gray-100 { background: white !important; }
+  @page { 
+    margin: 15mm; 
+    size: A4; 
+  }
+}
