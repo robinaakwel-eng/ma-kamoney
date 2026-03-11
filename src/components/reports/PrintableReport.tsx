@@ -1,43 +1,59 @@
 'use client';
 
+import { useMemo } from 'react';
 import { Expense, Gig, Income } from '@/types';
 import { TransactionTable } from './TransactionTable';
-
-interface ReportMetrics {
-  periodIncome: number;
-  periodNet: number;
-  totalSpend: number;
-  tier1Spend: number;
-  tier2Spend: number;
-  tier3Spend: number;
-  pendingReceivables: number;
-  fixedLoadPct: number;
-  discPct: number;
-  invPct: number;
-  bufferPct: number;
-  deltaAmount: number;
-  hasIncome: boolean;
-}
 
 interface PrintableReportProps {
   expenses: Expense[];
   income: Income[];
   gigs: Gig[];
   periodLabel: string;
-  metrics: ReportMetrics;
+  metrics: any; // Keep this to satisfy parent prop, but we'll recalculate internally
 }
 
-export default function PrintableReport({ expenses, income, gigs, periodLabel, metrics }: PrintableReportProps) {
-  const {
-    periodIncome,
-    periodNet,
-    totalSpend,
-    pendingReceivables,
-    fixedLoadPct,
-    discPct,
-    invPct,
-    bufferPct
-  } = metrics;
+export default function PrintableReport({ expenses, income, gigs, periodLabel }: PrintableReportProps) {
+  const metrics = useMemo(() => {
+    const totalInc = income.reduce(
+      (s, i) => s + i.amount, 0
+    );
+    const tier1 = expenses
+      .filter(e => e.tier === 'Tier 1 (Fixed)')
+      .reduce((s, e) => s + e.amount, 0);
+    const tier2 = expenses
+      .filter(e => e.tier === 'Tier 2 (Discretionary)')
+      .reduce((s, e) => s + e.amount, 0);
+    const tier3 = expenses
+      .filter(e => e.tier === 'Tier 3 (Investment/One-time)')
+      .reduce((s, e) => s + e.amount, 0);
+    const totalSpend = tier1 + tier2 + tier3;
+    const periodNet = totalInc - totalSpend;
+    const fixedPct = totalInc > 0 
+      ? Math.round((tier1 / totalInc) * 100) : 0;
+    const discPct = totalInc > 0 
+      ? Math.round((tier2 / totalInc) * 100) : 0;
+    const invPct = totalInc > 0 
+      ? Math.round((tier3 / totalInc) * 100) : 0;
+    const bufferPct = Math.max(
+      0, 100 - fixedPct - discPct - invPct
+    );
+    const pendingReceivables = gigs
+      .filter(g => !g.isFaulted && g.status !== 'paid')
+      .reduce((s, g) => s + g.remainingBalance, 0);
+    const collectionRate = 
+      gigs.reduce((s, g) => s + g.totalFee, 0) > 0
+      ? Math.round(
+          gigs.reduce((s, g) => s + g.amountPaid, 0) /
+          gigs.reduce((s, g) => s + g.totalFee, 0) * 100
+        )
+      : 0;
+
+    return { 
+      totalInc, tier1, tier2, tier3, totalSpend, 
+      periodNet, fixedPct, discPct, invPct, bufferPct,
+      pendingReceivables, collectionRate
+    };
+  }, [expenses, income, gigs]);
 
   const formatUGX = (val: number) => `UGX ${val.toLocaleString('en-UG')}`;
 
@@ -64,15 +80,15 @@ export default function PrintableReport({ expenses, income, gigs, periodLabel, m
           <tbody>
             <tr style={{ backgroundColor: '#f8fafc' }}>
               <td style={{ padding: '12px', border: '1px solid #e2e8f0', fontWeight: '600' }}>Period Income</td>
-              <td style={{ padding: '12px', border: '1px solid #e2e8f0' }}>{formatUGX(periodIncome)}</td>
+              <td style={{ padding: '12px', border: '1px solid #e2e8f0' }}>{formatUGX(metrics.totalInc)}</td>
               <td style={{ padding: '12px', border: '1px solid #e2e8f0', fontWeight: '600' }}>Total Spend</td>
-              <td style={{ padding: '12px', border: '1px solid #e2e8f0' }}>{formatUGX(totalSpend)}</td>
+              <td style={{ padding: '12px', border: '1px solid #e2e8f0' }}>{formatUGX(metrics.totalSpend)}</td>
             </tr>
             <tr>
               <td style={{ padding: '12px', border: '1px solid #e2e8f0', fontWeight: '600' }}>Period Net</td>
-              <td style={{ padding: '12px', border: '1px solid #e2e8f0', color: periodNet >= 0 ? 'green' : 'red' }}>{formatUGX(periodNet)}</td>
+              <td style={{ padding: '12px', border: '1px solid #e2e8f0', color: metrics.periodNet >= 0 ? 'green' : 'red' }}>{formatUGX(metrics.periodNet)}</td>
               <td style={{ padding: '12px', border: '1px solid #e2e8f0', fontWeight: '600' }}>Pending Receivables</td>
-              <td style={{ padding: '12px', border: '1px solid #e2e8f0' }}>{formatUGX(pendingReceivables)}</td>
+              <td style={{ padding: '12px', border: '1px solid #e2e8f0' }}>{formatUGX(metrics.pendingReceivables)}</td>
             </tr>
           </tbody>
         </table>
@@ -86,25 +102,25 @@ export default function PrintableReport({ expenses, income, gigs, periodLabel, m
           <div style={{ border: '2px solid #3b82f6', borderRadius: '8px', padding: '16px' }}>
             <h3 style={{ fontWeight: '600' }}>Fixed (Body)</h3>
             <p style={{ fontSize: '12px', color: '#555', marginTop: '4px' }}>Target: ≤50%</p>
-            <p style={{ fontSize: '24px', fontWeight: '700', marginTop: '8px', color: fixedPct <= 50 ? 'green' : 'red' }}>{fixedPct}% <span style={{fontSize: '16px'}}>{fixedPct <= 50 ? '✓' : '✗'}</span></p>
+            <p style={{ fontSize: '24px', fontWeight: '700', marginTop: '8px', color: metrics.fixedPct <= 50 ? 'green' : 'red' }}>{metrics.fixedPct}% <span style={{fontSize: '16px'}}>{metrics.fixedPct <= 50 ? '✓' : '✗'}</span></p>
           </div>
           {/* Discretionary */}
           <div style={{ border: '2px solid #f59e0b', borderRadius: '8px', padding: '16px' }}>
             <h3 style={{ fontWeight: '600' }}>Discretionary</h3>
             <p style={{ fontSize: '12px', color: '#555', marginTop: '4px' }}>Target: ~15%</p>
-            <p style={{ fontSize: '24px', fontWeight: '700', marginTop: '8px', color: discPct <= 15 ? 'green' : 'red' }}>{discPct}% <span style={{fontSize: '16px'}}>{discPct <= 15 ? '✓' : '✗'}</span></p>
+            <p style={{ fontSize: '24px', fontWeight: '700', marginTop: '8px', color: metrics.discPct <= 15 ? 'green' : 'red' }}>{metrics.discPct}% <span style={{fontSize: '16px'}}>{metrics.discPct <= 15 ? '✓' : '✗'}</span></p>
           </div>
           {/* Investments */}
           <div style={{ border: '2px solid #a855f7', borderRadius: '8px', padding: '16px' }}>
             <h3 style={{ fontWeight: '600' }}>Investments (Future)</h3>
             <p style={{ fontSize: '12px', color: '#555', marginTop: '4px' }}>Target: ≥20%</p>
-            <p style={{ fontSize: '24px', fontWeight: '700', marginTop: '8px', color: invPct >= 20 ? 'green' : 'red' }}>{invPct}% <span style={{fontSize: '16px'}}>{invPct >= 20 ? '✓' : '✗'}</span></p>
+            <p style={{ fontSize: '24px', fontWeight: '700', marginTop: '8px', color: metrics.invPct >= 20 ? 'green' : 'red' }}>{metrics.invPct}% <span style={{fontSize: '16px'}}>{metrics.invPct >= 20 ? '✓' : '✗'}</span></p>
           </div>
           {/* Buffer */}
           <div style={{ border: '2px solid #10b981', borderRadius: '8px', padding: '16px' }}>
             <h3 style={{ fontWeight: '600' }}>Buffer/Savings (Mind)</h3>
             <p style={{ fontSize: '12px', color: '#555', marginTop: '4px' }}>Target: ≥15%</p>
-            <p style={{ fontSize: '24px', fontWeight: '700', marginTop: '8px', color: bufferPct >= 15 ? 'green' : 'red' }}>{bufferPct}% <span style={{fontSize: '16px'}}>{bufferPct >= 15 ? '✓' : '✗'}</span></p>
+            <p style={{ fontSize: '24px', fontWeight: '700', marginTop: '8px', color: metrics.bufferPct >= 15 ? 'green' : 'red' }}>{metrics.bufferPct}% <span style={{fontSize: '16px'}}>{metrics.bufferPct >= 15 ? '✓' : '✗'}</span></p>
           </div>
         </div>
       </section>
