@@ -9,7 +9,6 @@ interface PrintableReportProps {
   income: Income[];
   gigs: Gig[];
   periodLabel: string;
-  metrics: any; // Keep this to satisfy parent prop, but we'll recalculate internally
 }
 
 export default function PrintableReport({ expenses, income, gigs, periodLabel }: PrintableReportProps) {
@@ -63,7 +62,7 @@ export default function PrintableReport({ expenses, income, gigs, periodLabel }:
   const activeReceivables = gigs.filter(g => !g.isFaulted && g.remainingBalance > 0).sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime());
 
   return (
-    <div className="bg-white text-black p-8 font-sans">
+    <div className="bg-white text-black p-8 font-sans" style={{ pageBreakInside: 'avoid', breakInside: 'avoid' }}>
       {/* Header */}
       <header style={{ marginBottom: '32px', borderBottom: '2px solid #111', paddingBottom: '16px' }}>
         <h1 style={{ fontSize: '28px', fontWeight: '700' }}>Tight Budget 2.0 - Financial Report</h1>
