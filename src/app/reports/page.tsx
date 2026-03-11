@@ -210,12 +210,12 @@ export default function ReportsPage() {
       
       {showPreview && (
         <div 
-          className="fixed inset-0 z-[9999] bg-black/80 flex flex-col print:bg-white"
+          className="fixed inset-0 z-[9999] bg-black/80 flex flex-col print:bg-white print-modal-overlay"
           onClick={() => setShowPreview(false)}
         >
           {/* Sticky toolbar - hidden when printing */}
           <div 
-            className="print:hidden bg-slate-900 border-b border-slate-700 px-6 py-3 flex justify-between items-center flex-shrink-0"
+            className="print:hidden print-hide bg-slate-900 border-b border-slate-700 px-6 py-3 flex justify-between items-center flex-shrink-0"
             onClick={e => e.stopPropagation()}
           >
             <div>
@@ -246,10 +246,10 @@ export default function ReportsPage() {
 
           {/* Scrollable preview area */}
           <div 
-            className="flex-1 overflow-y-auto bg-gray-100 p-6 print:p-0 print:bg-white"
+            className="flex-1 overflow-y-auto bg-gray-100 p-6 print:p-0 print:bg-white print-preview-wrapper"
             onClick={e => e.stopPropagation()}
           >
-            <div className="max-w-4xl mx-auto bg-white shadow-2xl rounded-lg min-h-screen p-8 print:shadow-none print:rounded-none">
+            <div className="max-w-4xl mx-auto bg-white shadow-2xl rounded-lg min-h-screen p-8 print:shadow-none print:rounded-none print-report-container">
               <PrintableReport
                 expenses={reportExpenses}
                 income={reportIncome}

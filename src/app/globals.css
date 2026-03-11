@@ -88,15 +88,43 @@ body {
 }
 
 @media print {
-  body > * { display: none !important; }
-  .fixed.inset-0 { 
+  /* Hide the dark app UI */
+  .print-hide,
+  nav,
+  aside,
+  header:not(.print-header) {
+    display: none !important;
+  }
+
+  /* Reset the modal overlay for print */
+  .print-modal-overlay {
     position: static !important;
     background: white !important;
+    display: block !important;
   }
-  .print\:hidden { display: none !important; }
-  .bg-gray-100 { background: white !important; }
-  @page { 
-    margin: 15mm; 
-    size: A4; 
+
+  /* Reset the scrollable preview wrapper */
+  .print-preview-wrapper {
+    overflow: visible !important;
+    background: white !important;
+    padding: 0 !important;
+  }
+
+  /* The report container */
+  .print-report-container {
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  
+  [class*="print-report"] * {
+    visibility: visible !important;
+  }
+
+  @page {
+    margin: 15mm;
+    size: A4;
   }
 }
