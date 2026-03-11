@@ -1,6 +1,6 @@
 'use client';
 
-import type { Expense, Income } from '@/types';
+import { Expense, Income } from '@/types';
 
 interface TransactionTableProps {
   title: string;

@@ -1,6 +1,6 @@
 'use client';
 
-import type { Expense, Gig, Income } from '@/types';
+import { Expense, Gig, Income } from '@/types';
 import { TransactionTable } from './TransactionTable';
 
 interface ReportMetrics {
@@ -33,7 +33,7 @@ export default function PrintableReport({ expenses, income, gigs, periodLabel, m
     periodNet,
     totalSpend,
     pendingReceivables,
-    fixedPct,
+    fixedLoadPct,
     discPct,
     invPct,
     bufferPct
