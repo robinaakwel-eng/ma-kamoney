@@ -1,7 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
-import type { Expense, Income, Gig } from '@/types';
+import type { Gig, Income, Expense } from '@/types';
 
 // 1. DEFINE MetricCard SUBCOMPONENT
 interface MetricCardProps {
@@ -21,46 +20,24 @@ const MetricCard = ({ title, value, valueColor, subtitle, icon }: MetricCardProp
 );
 
 
+interface ReportMetrics {
+    periodIncome: number;
+    tier1Spend: number;
+    tier2Spend: number;
+    tier3Spend: number;
+    periodNet: number;
+    pendingReceivables: number;
+    fixedLoadPct: number;
+    deltaAmount: number;
+    hasIncome: boolean;
+}
+
 interface ExecutiveSummaryProps {
-  expenses: Expense[];
-  income: Income[];
-  gigs: Gig[]; // Gigs are needed for pending receivables
+  metrics: ReportMetrics;
   periodLabel: string;
 }
 
-export function ExecutiveSummary({ expenses, income, gigs, periodLabel }: ExecutiveSummaryProps) {
-
-  // 2. MEMOIZE ALL CALCULATIONS (The Engine)
-  const metrics = useMemo(() => {
-    const safeExpenses = expenses || [];
-    const safeIncome = income || [];
-    const safeGigs = gigs || [];
-
-    const periodIncome = safeIncome.reduce((s, i) => s + Number(i.amount), 0);
-    const tier1Spend = safeExpenses.filter(e => e.tier === 'Tier 1 (Fixed)').reduce((s, e) => s + Number(e.amount), 0);
-    const tier2Spend = safeExpenses.filter(e => e.tier === 'Tier 2 (Discretionary)').reduce((s, e) => s + Number(e.amount), 0);
-    const tier3Spend = safeExpenses.filter(e => e.tier === 'Tier 3 (Investment/One-time)').reduce((s, e) => s + Number(e.amount), 0);
-    
-    const totalSpend = tier1Spend + tier2Spend + tier3Spend;
-    const periodNet = periodIncome - totalSpend;
-    
-    const pendingReceivables = safeGigs.filter(g => !g.isFaulted && g.status !== 'paid').reduce((s, g) => s + Number(g.remainingBalance), 0);
-    
-    const fixedLoadPct = periodIncome > 0 ? Math.round((tier1Spend / periodIncome) * 100) : 0;
-    const deltaAmount = periodIncome > 0 ? Math.round(Math.abs(((fixedLoadPct - 50) / 100) * periodIncome)) : 0;
-    
-    return { 
-      periodIncome, 
-      tier1Spend, 
-      tier2Spend, 
-      tier3Spend, 
-      periodNet, 
-      pendingReceivables, 
-      fixedLoadPct, 
-      deltaAmount, 
-      hasIncome: periodIncome > 0 
-    };
-  }, [expenses, income, gigs]);
+export function ExecutiveSummary({ metrics, periodLabel }: ExecutiveSummaryProps) {
 
   // 3. DEFINE FIXED LOAD STATUS LOGIC
   const getFixedLoadStatus = () => {

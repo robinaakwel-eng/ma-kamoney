@@ -1,0 +1,150 @@
+'use client';
+
+import type { Expense, Gig, Income } from '@/types';
+import { TransactionTable } from './TransactionTable';
+
+interface ReportMetrics {
+  periodIncome: number;
+  periodNet: number;
+  totalSpend: number;
+  tier1Spend: number;
+  tier2Spend: number;
+  tier3Spend: number;
+  pendingReceivables: number;
+  fixedLoadPct: number;
+  discPct: number;
+  invPct: number;
+  bufferPct: number;
+  deltaAmount: number;
+  hasIncome: boolean;
+}
+
+interface PrintableReportProps {
+  expenses: Expense[];
+  income: Income[];
+  gigs: Gig[];
+  periodLabel: string;
+  metrics: ReportMetrics;
+}
+
+export default function PrintableReport({ expenses, income, gigs, periodLabel, metrics }: PrintableReportProps) {
+  const {
+    periodIncome,
+    periodNet,
+    totalSpend,
+    pendingReceivables,
+    fixedPct,
+    discPct,
+    invPct,
+    bufferPct
+  } = metrics;
+
+  const formatUGX = (val: number) => `UGX ${val.toLocaleString('en-UG')}`;
+
+  const tier1Expenses = expenses.filter(e => e.tier === 'Tier 1 (Fixed)');
+  const tier2Expenses = expenses.filter(e => e.tier === 'Tier 2 (Discretionary)');
+  const tier3Expenses = expenses.filter(e => e.tier === 'Tier 3 (Investment/One-time)');
+  const activeReceivables = gigs.filter(g => !g.isFaulted && g.remainingBalance > 0).sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime());
+
+  return (
+    <div className="bg-white text-black p-8 font-sans">
+      {/* Header */}
+      <header style={{ marginBottom: '32px', borderBottom: '2px solid #111', paddingBottom: '16px' }}>
+        <h1 style={{ fontSize: '28px', fontWeight: '700' }}>Tight Budget 2.0 - Financial Report</h1>
+        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: '#555', marginTop: '8px' }}>
+          <span>Period: {periodLabel}</span>
+          <span>Generated: {new Date().toLocaleDateString('en-UG', { year: 'numeric', month: 'long', day: 'numeric' })}</span>
+        </div>
+      </header>
+
+      {/* Section 1: Executive Summary */}
+      <section style={{ marginBottom: '32px', pageBreakInside: 'avoid' }}>
+        <h2 style={{ fontSize: '20px', fontWeight: '600', marginBottom: '16px' }}>Executive Summary</h2>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '14px' }}>
+          <tbody>
+            <tr style={{ backgroundColor: '#f8fafc' }}>
+              <td style={{ padding: '12px', border: '1px solid #e2e8f0', fontWeight: '600' }}>Period Income</td>
+              <td style={{ padding: '12px', border: '1px solid #e2e8f0' }}>{formatUGX(periodIncome)}</td>
+              <td style={{ padding: '12px', border: '1px solid #e2e8f0', fontWeight: '600' }}>Total Spend</td>
+              <td style={{ padding: '12px', border: '1px solid #e2e8f0' }}>{formatUGX(totalSpend)}</td>
+            </tr>
+            <tr>
+              <td style={{ padding: '12px', border: '1px solid #e2e8f0', fontWeight: '600' }}>Period Net</td>
+              <td style={{ padding: '12px', border: '1px solid #e2e8f0', color: periodNet >= 0 ? 'green' : 'red' }}>{formatUGX(periodNet)}</td>
+              <td style={{ padding: '12px', border: '1px solid #e2e8f0', fontWeight: '600' }}>Pending Receivables</td>
+              <td style={{ padding: '12px', border: '1px solid #e2e8f0' }}>{formatUGX(pendingReceivables)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      {/* Section 2: MBM Scorecard */}
+      <section style={{ marginBottom: '32px', pageBreakInside: 'avoid' }}>
+        <h2 style={{ fontSize: '20px', fontWeight: '600', marginBottom: '16px' }}>MBM Scorecard</h2>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+          {/* Fixed */}
+          <div style={{ border: '2px solid #3b82f6', borderRadius: '8px', padding: '16px' }}>
+            <h3 style={{ fontWeight: '600' }}>Fixed (Body)</h3>
+            <p style={{ fontSize: '12px', color: '#555', marginTop: '4px' }}>Target: ≤50%</p>
+            <p style={{ fontSize: '24px', fontWeight: '700', marginTop: '8px', color: fixedPct <= 50 ? 'green' : 'red' }}>{fixedPct}% <span style={{fontSize: '16px'}}>{fixedPct <= 50 ? '✓' : '✗'}</span></p>
+          </div>
+          {/* Discretionary */}
+          <div style={{ border: '2px solid #f59e0b', borderRadius: '8px', padding: '16px' }}>
+            <h3 style={{ fontWeight: '600' }}>Discretionary</h3>
+            <p style={{ fontSize: '12px', color: '#555', marginTop: '4px' }}>Target: ~15%</p>
+            <p style={{ fontSize: '24px', fontWeight: '700', marginTop: '8px', color: discPct <= 15 ? 'green' : 'red' }}>{discPct}% <span style={{fontSize: '16px'}}>{discPct <= 15 ? '✓' : '✗'}</span></p>
+          </div>
+          {/* Investments */}
+          <div style={{ border: '2px solid #a855f7', borderRadius: '8px', padding: '16px' }}>
+            <h3 style={{ fontWeight: '600' }}>Investments (Future)</h3>
+            <p style={{ fontSize: '12px', color: '#555', marginTop: '4px' }}>Target: ≥20%</p>
+            <p style={{ fontSize: '24px', fontWeight: '700', marginTop: '8px', color: invPct >= 20 ? 'green' : 'red' }}>{invPct}% <span style={{fontSize: '16px'}}>{invPct >= 20 ? '✓' : '✗'}</span></p>
+          </div>
+          {/* Buffer */}
+          <div style={{ border: '2px solid #10b981', borderRadius: '8px', padding: '16px' }}>
+            <h3 style={{ fontWeight: '600' }}>Buffer/Savings (Mind)</h3>
+            <p style={{ fontSize: '12px', color: '#555', marginTop: '4px' }}>Target: ≥15%</p>
+            <p style={{ fontSize: '24px', fontWeight: '700', marginTop: '8px', color: bufferPct >= 15 ? 'green' : 'red' }}>{bufferPct}% <span style={{fontSize: '16px'}}>{bufferPct >= 15 ? '✓' : '✗'}</span></p>
+          </div>
+        </div>
+      </section>
+      
+      {/* Section 3: Ledgers */}
+      <div style={{ pageBreakInside: 'avoid' }}>
+        <h2 style={{ fontSize: '20px', fontWeight: '600', marginBottom: '16px' }}>Transaction Ledgers</h2>
+        <TransactionTable title="Tier 1: Fixed Expenses" data={tier1Expenses} type="expense" accentColor="#3b82f6" emptyMsg="No Tier 1 expenses for this period." />
+        <TransactionTable title="Tier 2: Discretionary Expenses" data={tier2Expenses} type="expense" accentColor="#f59e0b" emptyMsg="No Tier 2 expenses for this period." />
+        <TransactionTable title="Tier 3: Investment Expenses" data={tier3Expenses} type="expense" accentColor="#a855f7" emptyMsg="No Tier 3 expenses for this period." />
+        <TransactionTable title="Income Ledger" data={income} type="income" accentColor="#10b981" emptyMsg="No income for this period." />
+      </div>
+
+      {/* Section 4: Receivables */}
+      {activeReceivables.length > 0 && (
+        <section style={{ pageBreakBefore: 'always' }}>
+           <h2 style={{ fontSize: '20px', fontWeight: '600', marginBottom: '16px' }}>Active Receivables</h2>
+           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
+              <thead>
+                <tr>
+                  <th style={{ borderBottom: '1px solid #cbd5e1', textAlign: 'left', padding: '8px' }}>Client & Description</th>
+                  <th style={{ borderBottom: '1px solid #cbd5e1', textAlign: 'left', padding: '8px' }}>Due Date</th>
+                  <th style={{ borderBottom: '1px solid #cbd5e1', textAlign: 'right', padding: '8px' }}>Remaining Balance</th>
+                </tr>
+              </thead>
+              <tbody>
+                {activeReceivables.map((gig) => (
+                  <tr key={gig.id}>
+                    <td style={{ borderBottom: '1px solid #e2e8f0', padding: '8px' }}>
+                      <p style={{fontWeight: '600'}}>{gig.clientName}</p>
+                      {gig.description && <p style={{color: '#555'}}>{gig.description}</p>}
+                    </td>
+                    <td style={{ borderBottom: '1px solid #e2e8f0', padding: '8px' }}>{new Date(gig.dueDate).toLocaleDateString('en-UG')}</td>
+                    <td style={{ borderBottom: '1px solid #e2e8f0', padding: '8px', textAlign: 'right' }}>{formatUGX(gig.remainingBalance)}</td>
+                  </tr>
+                ))}
+              </tbody>
+           </table>
+        </section>
+      )}
+    </div>
+  );
+}

@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useCallback } from 'react';
+import { useMemo, useCallback, useState, useRef, useEffect } from 'react';
+import dynamic from 'next/dynamic';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useFinancials } from '@/contexts/FinancialContext';
 import { isLast30Days, isLastMonth, createMonthFilter, getCurrentMonthName, isoToLocalDate } from '@/lib/dateUtils';
@@ -9,6 +10,8 @@ import { ExecutiveSummary } from '@/components/reports/ExecutiveSummary';
 import { MBMScorecard } from '@/components/reports/MBMScorecard';
 import { ThreeTierBreakdown } from '@/components/reports/ThreeTierBreakdown';
 import { GigPipeline } from '@/components/reports/GigPipeline';
+
+const PrintableReport = dynamic(() => import('@/components/reports/PrintableReport'), { ssr: false });
 
 type DateRange = 'thisMonth' | 'lastMonth' | 'last30' | 'allTime' | 'custom';
 
@@ -21,6 +24,7 @@ export default function ReportsPage() {
   const range = (searchParams.get('range') as DateRange) || 'thisMonth';
   const startDate = searchParams.get('start') || '';
   const endDate = searchParams.get('end') || '';
+  const [isPrinting, setIsPrinting] = useState(false);
 
   // State setters that update URL
   const setRange = (newRange: DateRange) => {
@@ -73,6 +77,43 @@ export default function ReportsPage() {
   const reportIncome = useMemo(() => income.filter(i => filterByDate(i.date)), [income, filterByDate]);
   const reportGigs = useMemo(() => gigs, [gigs]); // Pipeline is always all-time
 
+  // Centralized Metrics Calculation
+  const metrics = useMemo(() => {
+    const periodIncome = reportIncome.reduce((s, i) => s + Number(i.amount), 0);
+    const tier1Spend = reportExpenses.filter(e => e.tier === 'Tier 1 (Fixed)').reduce((s, e) => s + Number(e.amount), 0);
+    const tier2Spend = reportExpenses.filter(e => e.tier === 'Tier 2 (Discretionary)').reduce((s, e) => s + Number(e.amount), 0);
+    const tier3Spend = reportExpenses.filter(e => e.tier === 'Tier 3 (Investment/One-time)').reduce((s, e) => s + Number(e.amount), 0);
+    
+    const totalSpend = tier1Spend + tier2Spend + tier3Spend;
+    const periodNet = periodIncome - totalSpend;
+    
+    const pendingReceivables = reportGigs.filter(g => !g.isFaulted && g.status !== 'paid').reduce((s, g) => s + Number(g.remainingBalance), 0);
+    
+    const fixedLoadPct = periodIncome > 0 ? Math.round((tier1Spend / periodIncome) * 100) : 0;
+    const deltaAmount = periodIncome > 0 ? Math.round(Math.abs(((fixedLoadPct - 50) / 100) * periodIncome)) : 0;
+
+    const discPct = periodIncome > 0 ? Math.round((tier2Spend / periodIncome) * 100) : 0;
+    const invPct = periodIncome > 0 ? Math.round((tier3Spend / periodIncome) * 100) : 0;
+    const bufferPct = periodIncome > 0 ? Math.max(0, 100 - fixedLoadPct - discPct - invPct) : 0;
+
+    return { 
+      periodIncome, 
+      tier1Spend, 
+      tier2Spend, 
+      tier3Spend,
+      totalSpend, 
+      periodNet, 
+      pendingReceivables, 
+      fixedLoadPct, 
+      deltaAmount, 
+      hasIncome: periodIncome > 0,
+      discPct,
+      invPct,
+      bufferPct
+    };
+  }, [reportExpenses, reportIncome, reportGigs]);
+
+
   // Human-readable label formatting
   const formatDisplayDate = (iso: string) => new Date(iso).toLocaleDateString('en-UG', { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -106,41 +147,84 @@ export default function ReportsPage() {
     { label: 'Custom', value: 'custom' },
   ];
 
+  // Print Handlers
+  const printRef = useRef(false);
+  useEffect(() => {
+    if (isPrinting && !printRef.current) {
+      printRef.current = true;
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          window.print();
+          printRef.current = false;
+        });
+      });
+    }
+  }, [isPrinting]);
+
+  useEffect(() => {
+    const handleAfterPrint = () => {
+      setIsPrinting(false);
+    };
+    window.addEventListener('afterprint', handleAfterPrint);
+    return () => {
+      window.removeEventListener('afterprint', handleAfterPrint);
+    };
+  }, []);
+
   return (
     <main className="p-4 sm:p-6 space-y-8">
-        <h1 className="text-3xl font-bold tracking-tight">Financial Reports</h1>
-
-        <div className="flex flex-col">
-            <div className="flex items-center gap-2 flex-wrap">
-                {dateRanges.map(({label, value}) => (
-                    <Button 
-                        key={value}
-                        variant={range === value ? 'default' : 'outline'}
-                        onClick={() => setRange(value)}
-                    >
-                        {label}
-                    </Button>
-                ))}
+        <div className="print:hidden">
+            <div className="flex justify-between items-center">
+                <h1 className="text-3xl font-bold tracking-tight">Financial Reports</h1>
+                <Button onClick={() => setIsPrinting(true)} disabled={isPrinting}>
+                    {isPrinting ? 'Preparing...' : 'Generate PDF'}
+                </Button>
             </div>
 
-            {range === 'custom' && (
-                <div className="flex flex-col gap-2 mt-4 animate-in fade-in slide-in-from-top-2">
-                    <div className="flex gap-4 items-center flex-wrap">
-                        <input type="date" value={startDate} max={endDate || today} onChange={(e) => setCustomDate('start', e.target.value)} className="bg-slate-800 text-white p-2 rounded-lg border border-slate-700 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
-                        <span className="text-slate-400 text-sm">to</span>
-                        <input type="date" value={endDate} min={startDate} max={today} onChange={(e) => setCustomDate('end', e.target.value)} className="bg-slate-800 text-white p-2 rounded-lg border border-slate-700 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
-                    </div>
-                    {isInvalidRange && <p className="text-red-400 text-sm mt-1">⚠️ Start date must be before end date.</p>}
+            <div className="flex flex-col mt-4">
+                <div className="flex items-center gap-2 flex-wrap">
+                    {dateRanges.map(({label, value}) => (
+                        <Button 
+                            key={value}
+                            variant={range === value ? 'default' : 'outline'}
+                            onClick={() => setRange(value)}
+                        >
+                            {label}
+                        </Button>
+                    ))}
                 </div>
-            )}
+
+                {range === 'custom' && (
+                    <div className="flex flex-col gap-2 mt-4 animate-in fade-in slide-in-from-top-2">
+                        <div className="flex gap-4 items-center flex-wrap">
+                            <input type="date" value={startDate} max={endDate || today} onChange={(e) => setCustomDate('start', e.target.value)} className="bg-slate-800 text-white p-2 rounded-lg border border-slate-700 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+                            <span className="text-slate-400 text-sm">to</span>
+                            <input type="date" value={endDate} min={startDate} max={today} onChange={(e) => setCustomDate('end', e.target.value)} className="bg-slate-800 text-white p-2 rounded-lg border border-slate-700 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+                        </div>
+                        {isInvalidRange && <p className="text-red-400 text-sm mt-1">⚠️ Start date must be before end date.</p>}
+                    </div>
+                )}
+            </div>
+
+            <div className="mt-8">
+                <ExecutiveSummary metrics={metrics} periodLabel={periodLabel} />
+                <MBMScorecard expenses={reportExpenses} income={reportIncome} periodLabel={periodLabel} />
+                <ThreeTierBreakdown expenses={reportExpenses} periodLabel={periodLabel} />
+                <GigPipeline gigs={reportGigs} periodLabel={periodLabel} />
+            </div>
         </div>
 
-        <div>
-            <ExecutiveSummary expenses={reportExpenses} income={reportIncome} gigs={reportGigs} periodLabel={periodLabel} />
-            <MBMScorecard expenses={reportExpenses} income={reportIncome} periodLabel={periodLabel} />
-            <ThreeTierBreakdown expenses={reportExpenses} periodLabel={periodLabel} />
-            <GigPipeline gigs={reportGigs} periodLabel={periodLabel} />
-        </div>
+        {isPrinting && (
+            <div className="hidden print:block fixed inset-0 bg-white z-[9999] overflow-auto" style={{ isolation: 'isolate' }}>
+                <PrintableReport
+                    expenses={reportExpenses}
+                    income={reportIncome}
+                    gigs={reportGigs}
+                    periodLabel={periodLabel}
+                    metrics={metrics}
+                />
+            </div>
+        )}
     </main>
   );
 }
