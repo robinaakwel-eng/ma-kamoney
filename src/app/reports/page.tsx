@@ -249,7 +249,9 @@ export default function ReportsPage() {
             className="flex-1 overflow-y-auto bg-gray-100 p-6 print:p-0 print:bg-white print-preview-wrapper"
             onClick={e => e.stopPropagation()}
           >
-            <div className="max-w-4xl mx-auto bg-white shadow-2xl rounded-lg min-h-screen p-8 print:shadow-none print:rounded-none print-report-container">
+            <div 
+              id="printable-report-content"
+              className="max-w-4xl mx-auto bg-white shadow-2xl rounded-lg min-h-screen p-8 print:shadow-none print:rounded-none print-report-container">
               <PrintableReport
                 expenses={reportExpenses}
                 income={reportIncome}
