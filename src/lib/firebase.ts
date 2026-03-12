@@ -1,16 +1,13 @@
 import { initializeApp, getApps, getApp, type FirebaseApp } from 'firebase/app';
-import { getAuth, type Auth } from 'firebase/auth';
 import { getFirestore, enableIndexedDbPersistence, type Firestore } from 'firebase/firestore';
 import { firebaseConfig } from '@/firebase/config';
 
 let app: FirebaseApp;
-let auth: Auth;
 let db: Firestore;
 
 if (typeof window !== 'undefined') {
   if (!getApps().length) {
     app = initializeApp(firebaseConfig);
-    auth = getAuth(app);
     db = getFirestore(app);
 
     try {
@@ -26,11 +23,8 @@ if (typeof window !== 'undefined') {
     }
   } else {
     app = getApp();
-    auth = getAuth(app);
     db = getFirestore(app);
   }
 }
 
-export { app, auth, db };
-
-    
+export { app, db };

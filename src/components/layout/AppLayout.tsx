@@ -35,20 +35,8 @@ const navItems = [
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { user, signOut, isLoading: isAuthLoading } = useAuthContext();
+  const { user } = useAuthContext();
   const { isLoadingFinancials } = useFinancials();
-
-  if (isAuthLoading) {
-    return <FullScreenLoader />;
-  }
-
-  if (!user) {
-    // This case is handled by the AuthProvider redirecting to a login page,
-    // or by the page itself if it's a public page.
-    // For this app, all pages are protected, so AuthProvider handles it.
-    // We render children to let the page handle its unauthenticated state (e.g. page.tsx)
-    return <>{children}</>;
-  }
   
   return (
     <SidebarProvider>
