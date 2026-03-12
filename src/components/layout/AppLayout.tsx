@@ -1,23 +1,10 @@
 'use client';
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Briefcase, Home, PieChart, Receipt, Wallet, Cog, DollarSign } from 'lucide-react';
+import { Briefcase, Home, PieChart, Receipt, Wallet, Cog, DollarSign, Menu, X } from 'lucide-react';
 
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarHeader,
-  SidebarMenu,
-  SidebarMenuItem,
-  SidebarMenuButton,
-  SidebarProvider,
-  SidebarInset,
-  SidebarTrigger,
-  SidebarFooter
-} from '@/components/ui/sidebar';
-import { Button } from '@/components/ui/button';
 import { useFinancials } from '@/contexts/FinancialContext';
 import { FullScreenLoader } from '../shared/FullScreenLoader';
 
@@ -34,46 +21,93 @@ const navItems = [
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { isLoadingFinancials } = useFinancials();
-  
-  return (
-    <SidebarProvider>
-      <Sidebar>
-        <SidebarHeader>
-          <div className="flex items-center gap-2">
-            <Button variant="ghost" size="icon" className="shrink-0 bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground">
-              <Wallet />
-            </Button>
-            <h1 className="text-lg font-semibold">Tight Budget 2.0</h1>
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (isMenuOpen) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = 'unset';
+    }
+    return () => {
+      document.body.style.overflow = 'unset';
+    };
+  }, [isMenuOpen]);
+
+  const SidebarContent = () => (
+    <div className="flex h-full flex-col bg-slate-900">
+      <div className="flex h-16 items-center justify-between border-b border-slate-800 px-4">
+        <Link href="/" className="flex items-center gap-2" onClick={() => setIsMenuOpen(false)}>
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+            <Wallet className="h-5 w-5" />
           </div>
-        </SidebarHeader>
-        <SidebarContent>
-          <SidebarMenu>
-            {navItems.map((item) => (
-              <SidebarMenuItem key={item.href}>
-                <Link href={item.href}>
-                  <SidebarMenuButton
-                    isActive={pathname === item.href}
-                    tooltip={item.label}
-                  >
-                    <item.icon />
-                    <span>{item.label}</span>
-                  </SidebarMenuButton>
-                </Link>
-              </SidebarMenuItem>
-            ))}
-          </SidebarMenu>
-        </SidebarContent>
-        <SidebarFooter>
-        </SidebarFooter>
-      </Sidebar>
-      <SidebarInset className="bg-slate-50 dark:bg-zinc-900/50">
-        <header className="sticky top-0 z-10 flex h-14 items-center justify-between gap-4 border-b bg-background px-4 sm:static sm:h-auto sm:border-0 sm:bg-transparent sm:px-6 md:justify-end">
-            <SidebarTrigger className="md:hidden"/>
+          <h1 className="text-lg font-semibold text-white">Tight Budget 2.0</h1>
+        </Link>
+        <button
+          onClick={() => setIsMenuOpen(false)}
+          className="p-2 text-slate-400 hover:text-white lg:hidden"
+        >
+          <X className="h-6 w-6" />
+        </button>
+      </div>
+      <nav className="flex-1 space-y-2 p-4">
+        {navItems.map((item) => (
+          <Link
+            key={item.href}
+            href={item.href}
+            onClick={() => setIsMenuOpen(false)}
+            className={`flex items-center gap-3 rounded-lg px-3 py-2 text-slate-300 transition-colors ${
+              pathname === item.href
+                ? 'bg-primary text-white'
+                : 'hover:bg-slate-700 hover:text-white'
+            }`}
+          >
+            <item.icon className="h-5 w-5" />
+            <span>{item.label}</span>
+          </Link>
+        ))}
+      </nav>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-slate-50 dark:bg-zinc-900/50">
+      {/* Desktop sidebar */}
+      <aside className="fixed top-0 left-0 z-20 hidden h-full w-64 border-r border-slate-800 lg:block">
+        <SidebarContent />
+      </aside>
+
+      {/* Mobile menu Overlay */}
+      {isMenuOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/60 lg:hidden"
+          onClick={() => setIsMenuOpen(false)}
+        />
+      )}
+      
+      {/* Mobile menu Drawer */}
+      <div
+        className={`fixed top-0 left-0 z-50 h-full w-64 transform transition-transform duration-300 ease-in-out lg:hidden ${
+          isMenuOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        <SidebarContent />
+      </div>
+
+      <div className="lg:ml-64">
+        <header className="sticky top-0 z-10 flex h-16 items-center justify-between gap-4 border-b bg-background px-4 sm:px-6 lg:justify-end">
+          <button
+            onClick={() => setIsMenuOpen(true)}
+            className="p-2 text-slate-500 lg:hidden -ml-2"
+            aria-label="Open menu"
+          >
+            <Menu className="h-6 w-6" />
+          </button>
         </header>
-        <main className="flex-1 p-4 sm:p-6">
+        <main className="p-4 sm:p-6">
           {isLoadingFinancials ? <FullScreenLoader /> : children}
         </main>
-      </SidebarInset>
-    </SidebarProvider>
+      </div>
+    </div>
   );
 }
