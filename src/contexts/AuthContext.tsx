@@ -22,6 +22,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
+  useEffect(() => {
+    const timeout = setTimeout(() => {
+      setIsLoading(false);
+    }, 10000); // 10 second maximum wait
+    return () => clearTimeout(timeout);
+  }, []);
+
   // This effect handles the initial authentication check.
   useEffect(() => {
     if (!auth) {
@@ -40,17 +47,21 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     if (!auth) return;
     
     const autoSignIn = async () => {
+      console.log('[Auth] Attempting sign-in with:', 
+        process.env.NEXT_PUBLIC_APP_EMAIL ? 
+        'email found' : 'EMAIL MISSING',
+        process.env.NEXT_PUBLIC_APP_PASSWORD ? 
+        'password found' : 'PASSWORD MISSING'
+      );
       try {
         await signInWithEmailAndPassword(
           auth,
           process.env.NEXT_PUBLIC_APP_EMAIL!,
           process.env.NEXT_PUBLIC_APP_PASSWORD!
         );
-      } catch (err) {
-        console.info('[Auth] Auto sign-in skipped or failed:', err);
-        // If auth fails critically (wrong password), stop the loading screen
-        // to prevent the app from getting stuck.
-        setIsLoading(false);
+      } catch (err: any) {
+        console.error('[Auth] Auto sign-in FAILED:', err.code, err.message);
+        setIsLoading(false); // Unblock the app
       }
     };
     
@@ -75,6 +86,29 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   if (isLoading) {
     return <FullScreenLoader />;
   }
+
+  if (!isLoading && !user) {
+     return (
+       <div style={{
+         display: 'flex',
+         flexDirection: 'column',
+         alignItems: 'center',
+         justifyContent: 'center',
+         height: '100vh',
+         background: '#0f0f1a',
+         color: '#fff',
+         gap: 16,
+         fontFamily: 'sans-serif'
+       }}>
+         <p style={{ color: '#ff4d6d' }}>
+           Auto sign-in failed.
+         </p>
+         <p style={{ color: '#666', fontSize: 12 }}>
+           Check browser console for error details.
+         </p>
+       </div>
+     );
+   }
 
   return (
     <AuthContext.Provider value={value}>
