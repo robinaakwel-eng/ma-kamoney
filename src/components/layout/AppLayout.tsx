@@ -82,9 +82,6 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       <SidebarInset className="bg-slate-50 dark:bg-zinc-900/50">
         <header className="sticky top-0 z-10 flex h-14 items-center justify-between gap-4 border-b bg-background px-4 sm:static sm:h-auto sm:border-0 sm:bg-transparent sm:px-6 md:justify-end">
             <SidebarTrigger className="md:hidden"/>
-            <div className="hidden md:flex items-center gap-4">
-              <span className="text-sm text-muted-foreground">Welcome, {user.displayName?.split(' ')[0]}</span>
-            </div>
         </header>
         <main className="flex-1 p-4 sm:p-6">
           {isLoadingFinancials ? <FullScreenLoader /> : children}
