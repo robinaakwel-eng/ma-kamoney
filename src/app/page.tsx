@@ -3,10 +3,9 @@
 import { useMemo } from 'react';
 import { useFinancials } from '@/contexts/FinancialContext';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { TrendingUp, TrendingDown, Clock, Wallet, LogIn, Loader2, User as UserIcon } from 'lucide-react';
+import { TrendingUp, TrendingDown, Clock, Wallet } from 'lucide-react';
 import { useAuthContext } from '@/contexts/AuthContext';
 import { format } from 'date-fns';
-import { Button } from '@/components/ui/button';
 import { DashboardCharts } from '@/components/DashboardCharts';
 
 const formatUGX = (amount: number) => {
@@ -43,7 +42,7 @@ const MetricCard = ({ title, value, icon: Icon, iconColor }: MetricCardProps) =>
 );
 
 export default function DashboardPage() {
-  const { user, signInWithGoogle, signInAnonymously, isSigningIn } = useAuthContext();
+  const { user } = useAuthContext();
   const { expenses, income, gigs, pendingReceivables } = useFinancials();
   
   // Time-aware factory and filter setup
@@ -75,43 +74,24 @@ export default function DashboardPage() {
 
   if (!user) {
     return (
-      <main className="flex min-h-screen flex-col items-center justify-center p-4 sm:p-8 md:p-24">
-        <Card className="w-full max-w-sm text-center">
-          <CardHeader>
-            <CardTitle className="text-2xl">Tight Budget 2.0</CardTitle>
-            <CardDescription>Your comprehensive cash flow and gig manager.</CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <p className="text-muted-foreground">Please sign in to continue.</p>
-            <Button onClick={signInWithGoogle} disabled={isSigningIn} className="w-full">
-              {isSigningIn ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Please wait...
-                </>
-              ) : (
-                <>
-                  <LogIn className="mr-2 h-4 w-4" />
-                  Sign In With Google
-                </>
-              )}
-            </Button>
-            <Button variant="outline" onClick={signInAnonymously} disabled={isSigningIn} className="w-full">
-              {isSigningIn ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Please wait...
-                </>
-              ) : (
-                <>
-                  <UserIcon className="mr-2 h-4 w-4" />
-                  Continue as Guest
-                </>
-              )}
-            </Button>
-          </CardContent>
-        </Card>
-      </main>
+      <div style={{ 
+        display: 'flex', 
+        alignItems: 'center', 
+        justifyContent: 'center', 
+        height: '100vh',
+        background: '#0f0f1a'
+      }}>
+        <div style={{
+          width: 40, height: 40,
+          border: '3px solid #333',
+          borderTop: '3px solid #f7c948',
+          borderRadius: '50%',
+          animation: 'spin 0.8s linear infinite'
+        }} />
+        <style>{
+          '@keyframes spin { to { transform: rotate(360deg) }}'
+        }</style>
+      </div>
     );
   }
 

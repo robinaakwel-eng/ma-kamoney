@@ -88,9 +88,6 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                 <span className="font-medium truncate">{user?.displayName}</span>
                 <span className="text-xs text-muted-foreground truncate">{user?.email}</span>
              </div>
-             <Button variant="ghost" size="icon" onClick={signOut} className="ml-auto">
-                <LogOut />
-             </Button>
           </div>
         </SidebarFooter>
       </Sidebar>
@@ -99,9 +96,6 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             <SidebarTrigger className="md:hidden"/>
             <div className="hidden md:flex items-center gap-4">
               <span className="text-sm text-muted-foreground">Welcome, {user.displayName?.split(' ')[0]}</span>
-              <Button onClick={signOut} variant="outline">
-                  <LogOut className="mr-2 h-4 w-4" /> Sign Out
-              </Button>
             </div>
         </header>
         <main className="flex-1 p-4 sm:p-6">

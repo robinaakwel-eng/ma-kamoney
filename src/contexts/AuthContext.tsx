@@ -1,16 +1,18 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback } from 'react';
-import { onAuthStateChanged, getRedirectResult, signInWithRedirect, GoogleAuthProvider, signOut as firebaseSignOut, User, signInAnonymously } from 'firebase/auth';
+import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { 
+  onAuthStateChanged, 
+  signOut as firebaseSignOut, 
+  User,
+  signInWithEmailAndPassword
+} from 'firebase/auth';
 import { auth } from '@/lib/firebase';
 import { FullScreenLoader } from '@/components/shared/FullScreenLoader';
 
 interface AuthContextType {
   user: User | null;
   isLoading: boolean;
-  isSigningIn: boolean;
-  signInWithGoogle: () => Promise<void>;
-  signInAnonymously: () => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -19,75 +21,56 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [isSigningIn, setIsSigningIn] = useState(false);
 
-  const loadingStates = React.useRef({
-    redirect: true,
-    authState: true,
-  });
-
-  const tryFinishLoading = useCallback(() => {
-    if (!loadingStates.current.redirect && !loadingStates.current.authState) {
-      setIsLoading(false);
-    }
-  }, []);
-
+  // This effect handles the initial authentication check.
   useEffect(() => {
     if (!auth) {
-        loadingStates.current.redirect = false;
-        loadingStates.current.authState = false;
-        tryFinishLoading();
-        return;
+      setIsLoading(false);
+      return;
     }
-
-    getRedirectResult(auth)
-      .catch((error) => {
-        console.error("Auth redirect error:", error);
-      })
-      .finally(() => {
-        loadingStates.current.redirect = false;
-        tryFinishLoading();
-      });
-
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
-      loadingStates.current.authState = false;
-      tryFinishLoading();
+      setIsLoading(false); // We are loading until the first auth state is known.
     });
-
     return () => unsubscribe();
-  }, [tryFinishLoading]);
+  }, []);
 
-  const signInWithGoogle = async () => {
+  // This effect handles the automatic silent sign-in.
+  useEffect(() => {
     if (!auth) return;
-    setIsSigningIn(true);
-    const provider = new GoogleAuthProvider();
-    try {
-        await signInWithRedirect(auth, provider);
-    } catch (error) {
-        console.error("Google sign in failed", error);
-        setIsSigningIn(false);
-    }
-  };
-
-  const signInAnonymouslyHandler = async () => {
-    if(!auth) return;
-    setIsSigningIn(true);
-    try {
-        await signInAnonymously(auth);
-    } catch(error) {
-        console.error("Anonymous sign in failed", error);
-        setIsSigningIn(false);
-    }
-  }
+    
+    const autoSignIn = async () => {
+      try {
+        await signInWithEmailAndPassword(
+          auth,
+          process.env.NEXT_PUBLIC_APP_EMAIL!,
+          process.env.NEXT_PUBLIC_APP_PASSWORD!
+        );
+      } catch (err) {
+        console.info('[Auth] Auto sign-in skipped or failed:', err);
+        // If auth fails critically (wrong password), stop the loading screen
+        // to prevent the app from getting stuck.
+        setIsLoading(false);
+      }
+    };
+    
+    // Set up a listener that triggers auto-signin if no user is detected.
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      if (!user) {
+        autoSignIn();
+      }
+    });
+    
+    return () => unsubscribe();
+  }, []);
 
   const signOut = async () => {
     if (!auth) return;
     await firebaseSignOut(auth);
-    setUser(null);
+    // onAuthStateChanged will handle setting the user to null.
   };
 
-  const value = { user, isLoading, isSigningIn, signInWithGoogle, signInAnonymously: signInAnonymouslyHandler, signOut };
+  const value = { user, isLoading, signOut };
 
   if (isLoading) {
     return <FullScreenLoader />;
