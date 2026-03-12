@@ -4,8 +4,8 @@ import React, { createContext, useContext, ReactNode } from 'react';
 
 const STATIC_USER = {
   uid: 'tight-budget-solo-user',
-  displayName: 'Solo User',
-  email: 'user@tight-budget.app',
+  displayName: null,
+  email: null,
   photoURL: null,
 };
 

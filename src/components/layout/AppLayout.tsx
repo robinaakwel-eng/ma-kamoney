@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Briefcase, Home, LogOut, PieChart, Receipt, Wallet, Cog, DollarSign } from 'lucide-react';
+import { Briefcase, Home, PieChart, Receipt, Wallet, Cog, DollarSign } from 'lucide-react';
 
 import {
   Sidebar,
@@ -18,8 +18,6 @@ import {
   SidebarFooter
 } from '@/components/ui/sidebar';
 import { Button } from '@/components/ui/button';
-import { useAuthContext } from '@/contexts/AuthContext';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useFinancials } from '@/contexts/FinancialContext';
 import { FullScreenLoader } from '../shared/FullScreenLoader';
 
@@ -35,7 +33,6 @@ const navItems = [
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { user } = useAuthContext();
   const { isLoadingFinancials } = useFinancials();
   
   return (
@@ -67,16 +64,6 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           </SidebarMenu>
         </SidebarContent>
         <SidebarFooter>
-          <div className="flex items-center gap-3 p-2">
-             <Avatar className="h-9 w-9">
-                <AvatarImage src={user?.photoURL ?? ''} alt={user?.displayName ?? 'User'} />
-                <AvatarFallback>{user?.displayName?.charAt(0) ?? 'U'}</AvatarFallback>
-             </Avatar>
-             <div className="flex flex-col truncate">
-                <span className="font-medium truncate">{user?.displayName}</span>
-                <span className="text-xs text-muted-foreground truncate">{user?.email}</span>
-             </div>
-          </div>
         </SidebarFooter>
       </Sidebar>
       <SidebarInset className="bg-slate-50 dark:bg-zinc-900/50">
