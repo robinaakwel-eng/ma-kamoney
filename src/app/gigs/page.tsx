@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
@@ -51,6 +50,7 @@ export default function GigManagementPage() {
     // Edit Gig State
     const [editingGigId, setEditingGigId] = useState<string | null>(null);
     const [editClientName, setEditClientName] = useState('');
+    const [editInvoiceNumber, setEditInvoiceNumber] = useState('');
     const [editDescription, setEditDescription] = useState('');
     const [editTotalFee, setEditTotalFee] = useState('');
     const [editDueDate, setEditDueDate] = useState('');
@@ -167,6 +167,7 @@ export default function GigManagementPage() {
         setEditingPaymentGigId(null);
         setEditingPaymentId(null);
         setEditClientName(gig.clientName);
+        setEditInvoiceNumber(gig.invoiceNumber || '');
         setEditDescription(gig.description || '');
         setEditTotalFee(String(gig.totalFee));
         setEditDueDate(gig.dueDate ? format(new Date(gig.dueDate), 'yyyy-MM-dd') : '');
@@ -188,6 +189,7 @@ export default function GigManagementPage() {
             const sanitizedTotalFee = sanitizeAmount(editTotalFee);
             await updateGig(editingGigId, {
                 clientName: editClientName,
+                invoiceNumber: editInvoiceNumber,
                 description: editDescription,
                 totalFee: sanitizedTotalFee,
                 dueDate: editDueDate,
@@ -318,6 +320,7 @@ export default function GigManagementPage() {
                                             <CardTitle className="truncate pr-4">{gig.clientName}</CardTitle>
                                             <Badge variant="outline" className={getBadgeClass(gig.status)}>{gig.status}</Badge>
                                         </div>
+                                        {gig.invoiceNumber && <CardDescription className="pt-1 font-mono text-xs">#{gig.invoiceNumber}</CardDescription>}
                                         {gig.description && <CardDescription className="pt-1">{gig.description}</CardDescription>}
                                         <CardDescription>
                                             Due: {format(new Date(gig.dueDate), 'PPP')}
@@ -338,6 +341,10 @@ export default function GigManagementPage() {
                                         <div className="space-y-2">
                                             <Label htmlFor={`edit-client-${gig.id}`}>Client Name</Label>
                                             <Input id={`edit-client-${gig.id}`} value={editClientName || ''} onChange={(e) => setEditClientName(e.target.value)} />
+                                        </div>
+                                        <div className="space-y-2">
+                                            <Label htmlFor={`edit-invoice-${gig.id}`}>Invoice Number</Label>
+                                            <Input id={`edit-invoice-${gig.id}`} value={editInvoiceNumber || ''} onChange={(e) => setEditInvoiceNumber(e.target.value)} />
                                         </div>
                                         <div className="space-y-2">
                                             <Label htmlFor={`edit-fee-${gig.id}`}>Total Fee</Label>

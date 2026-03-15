@@ -343,6 +343,8 @@ export default function SettingsPage() {
                 </CardHeader>
                 <CardContent className="space-y-4">
                     <SettingsInput label="Your Name / Entity Name" value={settings.userName} onSave={val => updateSettings({ userName: val })} />
+                    <SettingsInput label="Your Address" value={settings.userAddress} onSave={val => updateSettings({ userAddress: val })} />
+                    <SettingsInput label="Phone Number" value={settings.userPhone} onSave={val => updateSettings({ userPhone: val })} />
                     <SettingsInput label="Currency Symbol" value={settings.currency} onSave={val => updateSettings({ currency: val })} />
                 </CardContent>
             </Card>
@@ -416,7 +418,8 @@ export default function SettingsPage() {
                     </div>
                      <div className="p-8 border-2 border-dashed border-slate-600 rounded-lg">
                         <h3 className="text-xl font-bold text-center mb-1">{localPracticeTitle}</h3>
-                        <p className="text-sm font-bold text-slate-400 text-center mb-12">{localReportTitle}</p>
+                        <p className="text-sm text-center text-slate-400 mb-4">{settings.userAddress} | {settings.userPhone}</p>
+                        <p className="text-lg font-bold text-slate-300 text-center mb-12">{localReportTitle}</p>
                         <p className="text-sm text-slate-300 text-center">For: {settings?.userName || "Your Name"}</p>
                         <div className="mt-16 pt-4 border-t border-slate-700">
                              <p className="text-xs text-slate-500 text-center">{localReportFooter}</p>

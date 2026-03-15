@@ -69,6 +69,7 @@ const toGig = (doc: QueryDocumentSnapshot<DocumentData>): Gig => {
     id: doc.id,
     userId: sanitizeString(data.userId),
     clientName: sanitizeString(data.clientName),
+    invoiceNumber: sanitizeString(data.invoiceNumber),
     description: sanitizeString(data.description),
     dueDate: sanitizeDate(data.dueDate),
     totalFee: totalFee,
@@ -93,7 +94,7 @@ interface FinancialContextType {
   pendingReceivables: number;
   recordGigPayment: (gigId: string, gigName: string, amount: number, date: string, note?: string) => Promise<void>;
   toggleGigFaultStatus: (gigId: string, isCurrentlyFaulted: boolean) => Promise<void>;
-  updateGig: (gigId: string, updates: Partial<Pick<Gig, 'clientName' | 'description' | 'totalFee' | 'dueDate'>>) => Promise<void>;
+  updateGig: (gigId: string, updates: Partial<Pick<Gig, 'clientName' | 'description' | 'totalFee' | 'dueDate' | 'invoiceNumber'>>) => Promise<void>;
   deleteGig: (gigId: string) => Promise<void>;
   updateGigPayment: (gigId: string, paymentId: string, newAmount: number, newDate: string, newNote?: string) => Promise<void>;
   deleteGigPayment: (gigId: string, paymentId: string) => Promise<void>;
@@ -188,11 +189,12 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
     }
   }, [user, toast]);
 
-  const updateGig = useCallback(async (gigId: string, updates: Partial<Pick<Gig, 'clientName' | 'description' | 'totalFee' | 'dueDate'>>) => {
+  const updateGig = useCallback(async (gigId: string, updates: Partial<Pick<Gig, 'clientName' | 'description' | 'totalFee' | 'dueDate' | 'invoiceNumber'>>) => {
     if (!user?.uid) throw new Error("User not authenticated.");
     
     const sanitizedUpdates: { [key: string]: any } = {};
     if (updates.clientName !== undefined) sanitizedUpdates.clientName = sanitizeString(updates.clientName);
+    if (updates.invoiceNumber !== undefined) sanitizedUpdates.invoiceNumber = sanitizeString(updates.invoiceNumber);
     if (updates.description !== undefined) sanitizedUpdates.description = sanitizeString(updates.description);
     if (updates.dueDate !== undefined) sanitizedUpdates.dueDate = sanitizeDate(updates.dueDate);
     if (updates.totalFee !== undefined) {

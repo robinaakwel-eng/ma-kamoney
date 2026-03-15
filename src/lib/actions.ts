@@ -46,6 +46,7 @@ export async function addGig(userId: string, data: GigData) {
   const newGig = {
     userId,
     clientName: data.clientName,
+    invoiceNumber: data.invoiceNumber ?? "",
     dueDate: data.dueDate,
     totalFee: Number(data.totalFee) || 0,
     status: data.status,

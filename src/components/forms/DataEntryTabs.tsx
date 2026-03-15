@@ -39,6 +39,7 @@ const incomeSchema = z.object({
 
 const gigSchema = z.object({
   clientName: z.string().min(1, { message: 'Client name is required.' }),
+  invoiceNumber: z.string().optional(),
   description: z.string().optional(),
   totalFee: z.coerce.number().positive({ message: 'Fee must be positive.' }),
   dueDate: z.coerce.date(),
@@ -294,6 +295,7 @@ function GigForm() {
       resolver: zodResolver(gigSchema),
       defaultValues: {
         clientName: '',
+        invoiceNumber: '',
         description: '',
         totalFee: '' as any,
         dueDate: new Date(),
@@ -309,9 +311,20 @@ function GigForm() {
       setIsSubmitting(true);
       setSubmissionSuccess(false);
       try {
-        await addGig(user.uid, { ...values, dueDate: values.dueDate.toISOString() });
+        await addGig(user.uid, { 
+          ...values, 
+          dueDate: values.dueDate.toISOString(),
+          ...(values.invoiceNumber && { invoiceNumber: values.invoiceNumber })
+        });
         toast({ title: 'Success', description: 'Gig has been logged.' });
-        form.reset();
+        form.reset({
+            clientName: '',
+            invoiceNumber: '',
+            description: '',
+            totalFee: '' as any,
+            dueDate: new Date(),
+            status: 'pending',
+        });
         setSubmissionSuccess(true);
       } catch (error) {
         console.error(error);
@@ -329,6 +342,13 @@ function GigForm() {
                   <FormItem>
                     <FormLabel>Client Name</FormLabel>
                     <FormControl><Input placeholder="e.g., Acme Corp" {...field} value={field.value ?? ''} /></FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )} />
+                <FormField control={form.control} name="invoiceNumber" render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Invoice Number (Optional)</FormLabel>
+                    <FormControl><Input placeholder="e.g., INV-00123" {...field} value={field.value ?? ''} /></FormControl>
                     <FormMessage />
                   </FormItem>
                 )} />

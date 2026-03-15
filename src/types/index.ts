@@ -1,3 +1,4 @@
+'use client';
 import type { Timestamp } from 'firebase/firestore';
 
 export type ExpenseTier = 'Tier 1 (Fixed)' | 'Tier 2 (Discretionary)' | 'Tier 3 (Investment/One-time)';
@@ -39,6 +40,7 @@ export type Gig = {
   id: string;
   userId: string;
   clientName: string;
+  invoiceNumber?: string;
   description?: string;
   dueDate: string; // ISO 8601 string
   totalFee: number;
