@@ -1,15 +1,13 @@
 'use client';
 
-import { useState, ChangeEvent } from 'react';
+import { useState, ChangeEvent, useRef } from 'react';
 import { useAuthContext } from '@/contexts/AuthContext';
 import { db } from '@/lib/firebase';
 import { collection, doc, writeBatch } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { assignTier, sanitizeAmount, sanitizeDate, sanitizeString } from '@/lib/sanitizers';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Loader2, AlertCircle } from 'lucide-react';
+import { Loader2, AlertCircle, Upload } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
 // Manual CSV parsing function to avoid extra dependencies
@@ -37,16 +35,11 @@ export function SmartCSVImport() {
     const { user } = useAuthContext();
     const { toast } = useToast();
     const [isImporting, setIsImporting] = useState(false);
-    const [file, setFile] = useState<File | null>(null);
-
-    const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
-        if (e.target.files) {
-            setFile(e.target.files[0]);
-        }
-    };
+    const fileInputRef = useRef<HTMLInputElement>(null);
+    const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
     const handleImport = async () => {
-        if (!file || !user) {
+        if (!selectedFile || !user) {
             toast({
                 variant: 'destructive',
                 title: 'Error',
@@ -126,11 +119,10 @@ export function SmartCSVImport() {
                 });
             } finally {
                 setIsImporting(false);
-                // Do not reset file input so user can see which file failed if needed.
             }
         };
 
-        reader.readAsText(file);
+        reader.readAsText(selectedFile);
     };
 
     return (
@@ -153,15 +145,38 @@ export function SmartCSVImport() {
                         </ul>
                     </AlertDescription>
                 </Alert>
-                <div className="flex flex-col sm:flex-row gap-4">
-                    <Input
-                        type="file"
-                        accept=".csv"
-                        onChange={handleFileChange}
-                        disabled={isImporting}
-                        className="flex-grow file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-primary file:text-primary-foreground hover:file:bg-primary/90"
-                    />
-                    <Button onClick={handleImport} disabled={isImporting || !file} className="w-full sm:w-auto">
+                
+                <input 
+                    type="file"
+                    accept=".csv"
+                    ref={fileInputRef}
+                    onChange={(e) => {
+                        const file = e.target.files?.[0] || null;
+                        setSelectedFile(file);
+                    }}
+                    className="hidden"
+                />
+
+                <div className="flex flex-wrap items-center gap-3 mt-4">
+                    <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="px-4 py-2.5 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-md text-sm font-medium flex items-center gap-2 transition-colors border border-slate-600"
+                        >
+                        <Upload className="w-4 h-4" />
+                        Choose CSV File
+                    </button>
+
+                    <span className="text-sm text-slate-400 flex-1 truncate">
+                        {selectedFile ? selectedFile.name : "No file chosen"}
+                    </span>
+
+                    <button
+                        type="button"
+                        onClick={handleImport}
+                        disabled={!selectedFile || isImporting}
+                        className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-md text-sm font-medium flex items-center gap-2 transition-colors"
+                        >
                         {isImporting ? (
                             <>
                                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -170,8 +185,9 @@ export function SmartCSVImport() {
                         ) : (
                             'Import and Sanitize'
                         )}
-                    </Button>
+                    </button>
                 </div>
+
                 {isImporting && <p className="text-sm text-muted-foreground text-center">Importing and sanitizing... Please wait.</p>}
             </CardContent>
         </Card>
