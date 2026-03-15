@@ -1,11 +1,13 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, Suspense } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { format } from 'date-fns';
 import { useAuthContext } from '@/contexts/AuthContext';
 import { useFinancials } from '@/contexts/FinancialContext';
+import { useSettings } from '@/contexts/SettingsContext';
 import { useToast } from '@/hooks/use-toast';
 import { FullScreenLoader } from '@/components/shared/FullScreenLoader';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -17,7 +19,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
-import { Loader2, AlertCircle, Pencil, Trash2, FileText } from 'lucide-react';
+import { Loader2, AlertCircle, Pencil, Trash2, FileText, Printer, X } from 'lucide-react';
 import { sanitizeAmount } from '@/lib/sanitizers';
 import { isoToLocalDate } from '@/lib/dateUtils';
 import type { Gig, Payment } from '@/types';
@@ -32,6 +34,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 
+const PrintableStatement = dynamic(() => import('@/components/gigs/PrintableStatement'), { ssr: false });
 
 const formatUGX = (amount: number) => {
     if (typeof amount !== 'number') return `UGX 0`;
@@ -45,6 +48,7 @@ function GigManagementPageContents() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const { gigs, toggleGigFaultStatus, isLoadingFinancials, recordGigPayment, updateGig, deleteGig, updateGigPayment, deleteGigPayment } = useFinancials();
+    const { settings, isLoading: isLoadingSettings } = useSettings();
     const { toast } = useToast();
     const [togglingId, setTogglingId] = useState<string | null>(null);
 
@@ -85,6 +89,10 @@ function GigManagementPageContents() {
     // Delete State
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
     const [isDeleting, setIsDeleting] = useState(false);
+
+    // Statement Generator State
+    const [statementClient, setStatementClient] = useState<{name: string, gigs: Gig[], outstanding: number} | null>(null);
+    const [statementNotes, setStatementNotes] = useState("");
 
     const getLocalToday = () => isoToLocalDate(new Date().toISOString());
     const [paymentDate, setPaymentDate] = useState(getLocalToday());
@@ -146,6 +154,7 @@ function GigManagementPageContents() {
     useEffect(() => {
         const handleKeyDown = (event: KeyboardEvent) => {
             if (event.key === 'Escape') {
+                if (statementClient) setStatementClient(null);
                 handleClosePaymentModal();
                 if(editingGigId) handleCancelEdit();
                 if(editingPaymentId) handleCancelPaymentEdit();
@@ -153,7 +162,7 @@ function GigManagementPageContents() {
         };
         document.addEventListener('keydown', handleKeyDown);
         return () => document.removeEventListener('keydown', handleKeyDown);
-    }, [editingGigId, editingPaymentId]);
+    }, [editingGigId, editingPaymentId, statementClient]);
 
     const handleToggle = async (gigId: string, isCurrentlyFaulted: boolean) => {
         setTogglingId(gigId);
@@ -278,7 +287,7 @@ function GigManagementPageContents() {
             .sort((a, b) => a.clientName.localeCompare(b.clientName));
     }, [gigs, view]);
 
-    if (isLoading || isLoadingFinancials || !user) return <FullScreenLoader />;
+    if (isLoading || isLoadingFinancials || isLoadingSettings || !user) return <FullScreenLoader />;
     
     const getBadgeClass = (status: Gig['status']) => {
         switch (status) {
@@ -322,7 +331,7 @@ function GigManagementPageContents() {
                                                 <Badge className={client.totalOutstanding > 0 ? "bg-amber-500/20 text-amber-300 border-amber-500/30" : "bg-slate-700 text-slate-300 border-slate-600"}>
                                                     Outstanding: {formatUGX(client.totalOutstanding)}
                                                 </Badge>
-                                                <Button variant="outline" size="sm" className="bg-slate-800">
+                                                <Button variant="outline" size="sm" className="bg-slate-800" onClick={() => { setStatementNotes(""); setStatementClient({ name: client.clientName, gigs: client.gigs, outstanding: client.totalOutstanding }); }}>
                                                     <FileText className="mr-2 h-4 w-4" />
                                                     Generate PDF
                                                 </Button>
@@ -344,7 +353,8 @@ function GigManagementPageContents() {
                                                 </TableHeader>
                                                 <TableBody>
                                                     {client.gigs.map(gig => {
-                                                        runningBalance += (gig.totalFee - gig.amountPaid);
+                                                        const balanceEffect = gig.isFaulted ? 0 : (gig.totalFee - gig.amountPaid);
+                                                        runningBalance += balanceEffect;
                                                         const rowClasses = cn({
                                                             'text-slate-500': gig.status === 'paid' && !gig.isFaulted,
                                                             'text-red-400/50': gig.isFaulted
@@ -533,6 +543,47 @@ function GigManagementPageContents() {
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            {statementClient && (
+              <div className="fixed inset-0 z-[9999] bg-black/80 flex flex-col print:bg-white" onClick={() => setStatementClient(null)}>
+                <div 
+                  className="print:hidden bg-slate-900 border-b border-slate-700 px-6 py-3 flex justify-between items-center flex-shrink-0"
+                  onClick={e => e.stopPropagation()}
+                >
+                  <div>
+                    <h2 className="text-white font-bold">Statement Preview for {statementClient.name}</h2>
+                    <Textarea 
+                        placeholder="Add payment distribution notes..."
+                        value={statementNotes}
+                        onChange={e => setStatementNotes(e.target.value)}
+                        className="bg-slate-800 border-slate-600 mt-2 w-full max-w-md"
+                    />
+                  </div>
+                  <div className="flex gap-3">
+                    <Button onClick={() => window.print()} className="bg-emerald-600 hover:bg-emerald-500">
+                      <Printer className="w-4 h-4 mr-2" />
+                      Print / Save as PDF
+                    </Button>
+                    <Button onClick={() => setStatementClient(null)} variant="ghost">
+                      <X className="w-4 h-4 mr-2" />
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+                <div 
+                  className="flex-1 overflow-y-auto bg-gray-100 p-6 print:p-0"
+                  onClick={e => e.stopPropagation()}
+                >
+                  <PrintableStatement 
+                    clientName={statementClient.name}
+                    gigs={statementClient.gigs}
+                    totalOutstanding={statementClient.outstanding}
+                    statementNotes={statementNotes}
+                    settings={settings}
+                  />
+                </div>
+              </div>
+            )}
         </main>
     );
 }
