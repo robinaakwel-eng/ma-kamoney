@@ -2,8 +2,12 @@
 
 import { useMemo } from 'react';
 import type { Expense, Income } from '@/types';
+import { useSettings } from '@/contexts/SettingsContext';
 
 export function MBMScorecard({ expenses = [], income = [], periodLabel }: { expenses: Expense[], income: Income[], periodLabel: string }) {
+  const { settings } = useSettings();
+  const { fixed: fixedTarget, expendable: discTarget, investments: invTarget, buffer: bufferTarget } = settings.mbmTargets;
+
   const stats = useMemo(() => {
     const totalInc = income.reduce((s, i) => s + Number(i.amount), 0);
     const fixed = expenses.filter(e => e.tier === 'Tier 1 (Fixed)').reduce((s, e) => s + Number(e.amount), 0);
@@ -20,21 +24,21 @@ export function MBMScorecard({ expenses = [], income = [], periodLabel }: { expe
     const invPct = Math.round((inv / totalInc) * 100);
     const bufferPct = Math.max(0, 100 - fixedPct - discPct - invPct);
 
-    const fixedHit = fixedPct <= 50;
-    const discHit = discPct <= 15;
-    const invHit = invPct >= 20;
-    const bufferHit = bufferPct >= 15 && rawBuffer >= 0;
+    const fixedHit = fixedPct <= fixedTarget;
+    const discHit = discPct <= discTarget;
+    const invHit = invPct >= invTarget;
+    const bufferHit = bufferPct >= bufferTarget && rawBuffer >= 0;
     const targetsHit = [fixedHit, discHit, invHit, bufferHit].filter(Boolean).length;
-    const invGap = Math.max(0, Math.round(totalInc * 0.20) - inv);
+    const invGap = Math.max(0, Math.round(totalInc * (invTarget / 100)) - inv);
 
     return { totalInc, fixed, disc, inv, buffer: rawBuffer, isOverspent: rawBuffer < 0, fixedPct, discPct, invPct, bufferPct, fixedHit, discHit, invHit, bufferHit, targetsHit, invGap };
-  }, [expenses, income]);
+  }, [expenses, income, fixedTarget, discTarget, invTarget, bufferTarget]);
 
-  const formatUGX = (val: number) => `UGX ${val.toLocaleString('en-UG')}`;
+  const formatUGX = (val: number) => `${settings.currency} ${val.toLocaleString('en-UG')}`;
 
   const discretionaryStatus = () => {
-    if(stats.discPct > 15) return { text: '✗ Over Budget', color: 'text-red-400'};
-    if(stats.discPct < 10) return { text: '⚠️ Suspiciously Low', color: 'text-amber-400'};
+    if(stats.discPct > discTarget) return { text: '✗ Over Budget', color: 'text-red-400'};
+    if(stats.discPct < (discTarget - 5)) return { text: '⚠️ Suspiciously Low', color: 'text-amber-400'};
     return { text: '✓ On Track', color: 'text-emerald-400'};
   };
   const discStatus = discretionaryStatus();
@@ -64,7 +68,7 @@ export function MBMScorecard({ expenses = [], income = [], periodLabel }: { expe
             <div className="bg-slate-800/50 border border-slate-700 rounded-lg p-4">
               <div className="flex justify-between items-start">
                 <h4 className="font-semibold text-slate-200">Fixed (Body)</h4>
-                <span className="text-xs font-mono bg-blue-500/20 text-blue-300 px-2 py-1 rounded-full">≤50%</span>
+                <span className="text-xs font-mono bg-blue-500/20 text-blue-300 px-2 py-1 rounded-full">≤{fixedTarget}%</span>
               </div>
               <div className="mt-2">
                 <p className={`font-bold text-xl ${stats.fixedHit ? 'text-emerald-400' : 'text-red-400'}`}>{stats.fixedHit ? '✓' : '✗'} {stats.fixedHit ? "On Track" : "Over Budget"}</p>
@@ -75,7 +79,7 @@ export function MBMScorecard({ expenses = [], income = [], periodLabel }: { expe
             <div className="bg-slate-800/50 border border-slate-700 rounded-lg p-4">
               <div className="flex justify-between items-start">
                 <h4 className="font-semibold text-slate-200">Discretionary</h4>
-                <span className="text-xs font-mono bg-amber-500/20 text-amber-300 px-2 py-1 rounded-full">~15%</span>
+                <span className="text-xs font-mono bg-amber-500/20 text-amber-300 px-2 py-1 rounded-full">~{discTarget}%</span>
               </div>
               <div className="mt-2">
                 <p className={`font-bold text-xl ${discStatus.color}`}>{discStatus.text}</p>
@@ -86,7 +90,7 @@ export function MBMScorecard({ expenses = [], income = [], periodLabel }: { expe
             <div className="bg-slate-800/50 border border-slate-700 rounded-lg p-4">
               <div className="flex justify-between items-start">
                 <h4 className="font-semibold text-slate-200">Investments (Future)</h4>
-                <span className="text-xs font-mono bg-purple-500/20 text-purple-300 px-2 py-1 rounded-full">≥20%</span>
+                <span className="text-xs font-mono bg-purple-500/20 text-purple-300 px-2 py-1 rounded-full">≥{invTarget}%</span>
               </div>
               <div className="mt-2">
                 <p className={`font-bold text-xl ${stats.invHit ? 'text-emerald-400' : 'text-red-400'}`}>{stats.invHit ? '✓' : '✗'} {stats.invHit ? "On Track" : "Target Missed"}</p>
@@ -97,7 +101,7 @@ export function MBMScorecard({ expenses = [], income = [], periodLabel }: { expe
             <div className="bg-slate-800/50 border border-slate-700 rounded-lg p-4">
               <div className="flex justify-between items-start">
                 <h4 className="font-semibold text-slate-200">Buffer/Savings (Mind)</h4>
-                <span className="text-xs font-mono bg-emerald-500/20 text-emerald-300 px-2 py-1 rounded-full">≥15%</span>
+                <span className="text-xs font-mono bg-emerald-500/20 text-emerald-300 px-2 py-1 rounded-full">≥{bufferTarget}%</span>
               </div>
               <div className="mt-2">
                 <p className={`font-bold text-xl ${stats.bufferHit ? 'text-emerald-400' : 'text-red-400'}`}>{stats.bufferHit ? '✓' : '✗'} {stats.bufferHit ? "On Track" : "Target Missed"}</p>

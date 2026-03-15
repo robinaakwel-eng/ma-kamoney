@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react';
 import { Expense, Gig, Income } from '@/types';
+import { useSettings } from '@/contexts/SettingsContext';
 import { TransactionTable } from './TransactionTable';
 
 interface PrintableReportProps {
@@ -12,39 +13,26 @@ interface PrintableReportProps {
 }
 
 export default function PrintableReport({ expenses, income, gigs, periodLabel }: PrintableReportProps) {
+  const { settings } = useSettings();
+  const { fixed: fixedTarget, expendable: discTarget, investments: invTarget, buffer: bufferTarget } = settings.mbmTargets;
+
   const metrics = useMemo(() => {
-    const totalInc = income.reduce(
-      (s, i) => s + i.amount, 0
-    );
-    const tier1 = expenses
-      .filter(e => e.tier === 'Tier 1 (Fixed)')
-      .reduce((s, e) => s + e.amount, 0);
-    const tier2 = expenses
-      .filter(e => e.tier === 'Tier 2 (Discretionary)')
-      .reduce((s, e) => s + e.amount, 0);
-    const tier3 = expenses
-      .filter(e => e.tier === 'Tier 3 (Investment/One-time)')
-      .reduce((s, e) => s + e.amount, 0);
+    const totalInc = income.reduce((s, i) => s + i.amount, 0);
+    const tier1 = expenses.filter(e => e.tier === 'Tier 1 (Fixed)').reduce((s, e) => s + e.amount, 0);
+    const tier2 = expenses.filter(e => e.tier === 'Tier 2 (Discretionary)').reduce((s, e) => s + e.amount, 0);
+    const tier3 = expenses.filter(e => e.tier === 'Tier 3 (Investment/One-time)').reduce((s, e) => s + e.amount, 0);
     const totalSpend = tier1 + tier2 + tier3;
     const periodNet = totalInc - totalSpend;
-    const fixedPct = totalInc > 0 
-      ? Math.round((tier1 / totalInc) * 100) : 0;
-    const discPct = totalInc > 0 
-      ? Math.round((tier2 / totalInc) * 100) : 0;
-    const invPct = totalInc > 0 
-      ? Math.round((tier3 / totalInc) * 100) : 0;
-    const bufferPct = Math.max(
-      0, 100 - fixedPct - discPct - invPct
-    );
-    const pendingReceivables = gigs
-      .filter(g => !g.isFaulted && g.status !== 'paid')
-      .reduce((s, g) => s + g.remainingBalance, 0);
-    const collectionRate = 
-      gigs.reduce((s, g) => s + g.totalFee, 0) > 0
-      ? Math.round(
-          gigs.reduce((s, g) => s + g.amountPaid, 0) /
-          gigs.reduce((s, g) => s + g.totalFee, 0) * 100
-        )
+    
+    const fixedPct = totalInc > 0 ? Math.round((tier1 / totalInc) * 100) : 0;
+    const discPct = totalInc > 0 ? Math.round((tier2 / totalInc) * 100) : 0;
+    const invPct = totalInc > 0 ? Math.round((tier3 / totalInc) * 100) : 0;
+    const bufferPct = Math.max(0, 100 - fixedPct - discPct - invPct);
+    
+    const pendingReceivables = gigs.filter(g => !g.isFaulted && g.status !== 'paid').reduce((s, g) => s + g.remainingBalance, 0);
+    
+    const collectionRate = gigs.reduce((s, g) => s + g.totalFee, 0) > 0
+      ? Math.round((gigs.reduce((s, g) => s + g.amountPaid, 0) / gigs.reduce((s, g) => s + g.totalFee, 0)) * 100)
       : 0;
 
     return { 
@@ -54,7 +42,7 @@ export default function PrintableReport({ expenses, income, gigs, periodLabel }:
     };
   }, [expenses, income, gigs]);
 
-  const formatUGX = (val: number) => `UGX ${val.toLocaleString('en-UG')}`;
+  const formatUGX = (val: number) => `${settings.currency} ${val.toLocaleString('en-UG')}`;
 
   const tier1Expenses = expenses.filter(e => e.tier === 'Tier 1 (Fixed)');
   const tier2Expenses = expenses.filter(e => e.tier === 'Tier 2 (Discretionary)');
@@ -65,8 +53,9 @@ export default function PrintableReport({ expenses, income, gigs, periodLabel }:
     <div className="bg-white text-black p-8 font-sans" style={{ pageBreakInside: 'avoid', breakInside: 'avoid' }}>
       {/* Header */}
       <header style={{ marginBottom: '32px', borderBottom: '2px solid #111', paddingBottom: '16px' }}>
-        <h1 style={{ fontSize: '28px', fontWeight: '700' }}>Tight Budget 2.0 - Financial Report</h1>
+        <h1 style={{ fontSize: '28px', fontWeight: '700' }}>{settings.practiceTitle}</h1>
         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: '#555', marginTop: '8px' }}>
+          <span>For: {settings.userName}</span>
           <span>Period: {periodLabel}</span>
           <span>Generated: {new Date().toLocaleDateString('en-UG', { year: 'numeric', month: 'long', day: 'numeric' })}</span>
         </div>
@@ -100,26 +89,26 @@ export default function PrintableReport({ expenses, income, gigs, periodLabel }:
           {/* Fixed */}
           <div style={{ border: '2px solid #3b82f6', borderRadius: '8px', padding: '16px' }}>
             <h3 style={{ fontWeight: '600' }}>Fixed (Body)</h3>
-            <p style={{ fontSize: '12px', color: '#555', marginTop: '4px' }}>Target: ≤50%</p>
-            <p style={{ fontSize: '24px', fontWeight: '700', marginTop: '8px', color: metrics.fixedPct <= 50 ? 'green' : 'red' }}>{metrics.fixedPct}% <span style={{fontSize: '16px'}}>{metrics.fixedPct <= 50 ? '✓' : '✗'}</span></p>
+            <p style={{ fontSize: '12px', color: '#555', marginTop: '4px' }}>Target: ≤{fixedTarget}%</p>
+            <p style={{ fontSize: '24px', fontWeight: '700', marginTop: '8px', color: metrics.fixedPct <= fixedTarget ? 'green' : 'red' }}>{metrics.fixedPct}% <span style={{fontSize: '16px'}}>{metrics.fixedPct <= fixedTarget ? '✓' : '✗'}</span></p>
           </div>
           {/* Discretionary */}
           <div style={{ border: '2px solid #f59e0b', borderRadius: '8px', padding: '16px' }}>
             <h3 style={{ fontWeight: '600' }}>Discretionary</h3>
-            <p style={{ fontSize: '12px', color: '#555', marginTop: '4px' }}>Target: ~15%</p>
-            <p style={{ fontSize: '24px', fontWeight: '700', marginTop: '8px', color: metrics.discPct <= 15 ? 'green' : 'red' }}>{metrics.discPct}% <span style={{fontSize: '16px'}}>{metrics.discPct <= 15 ? '✓' : '✗'}</span></p>
+            <p style={{ fontSize: '12px', color: '#555', marginTop: '4px' }}>Target: ~{discTarget}%</p>
+            <p style={{ fontSize: '24px', fontWeight: '700', marginTop: '8px', color: metrics.discPct <= discTarget ? 'green' : 'red' }}>{metrics.discPct}% <span style={{fontSize: '16px'}}>{metrics.discPct <= discTarget ? '✓' : '✗'}</span></p>
           </div>
           {/* Investments */}
           <div style={{ border: '2px solid #a855f7', borderRadius: '8px', padding: '16px' }}>
             <h3 style={{ fontWeight: '600' }}>Investments (Future)</h3>
-            <p style={{ fontSize: '12px', color: '#555', marginTop: '4px' }}>Target: ≥20%</p>
-            <p style={{ fontSize: '24px', fontWeight: '700', marginTop: '8px', color: metrics.invPct >= 20 ? 'green' : 'red' }}>{metrics.invPct}% <span style={{fontSize: '16px'}}>{metrics.invPct >= 20 ? '✓' : '✗'}</span></p>
+            <p style={{ fontSize: '12px', color: '#555', marginTop: '4px' }}>Target: ≥{invTarget}%</p>
+            <p style={{ fontSize: '24px', fontWeight: '700', marginTop: '8px', color: metrics.invPct >= invTarget ? 'green' : 'red' }}>{metrics.invPct}% <span style={{fontSize: '16px'}}>{metrics.invPct >= invTarget ? '✓' : '✗'}</span></p>
           </div>
           {/* Buffer */}
           <div style={{ border: '2px solid #10b981', borderRadius: '8px', padding: '16px' }}>
             <h3 style={{ fontWeight: '600' }}>Buffer/Savings (Mind)</h3>
-            <p style={{ fontSize: '12px', color: '#555', marginTop: '4px' }}>Target: ≥15%</p>
-            <p style={{ fontSize: '24px', fontWeight: '700', marginTop: '8px', color: metrics.bufferPct >= 15 ? 'green' : 'red' }}>{metrics.bufferPct}% <span style={{fontSize: '16px'}}>{metrics.bufferPct >= 15 ? '✓' : '✗'}</span></p>
+            <p style={{ fontSize: '12px', color: '#555', marginTop: '4px' }}>Target: ≥{bufferTarget}%</p>
+            <p style={{ fontSize: '24px', fontWeight: '700', marginTop: '8px', color: metrics.bufferPct >= bufferTarget ? 'green' : 'red' }}>{metrics.bufferPct}% <span style={{fontSize: '16px'}}>{metrics.bufferPct >= bufferTarget ? '✓' : '✗'}</span></p>
           </div>
         </div>
       </section>
@@ -160,6 +149,11 @@ export default function PrintableReport({ expenses, income, gigs, periodLabel }:
            </table>
         </section>
       )}
+
+      {/* Footer */}
+      <footer style={{ marginTop: '48px', paddingTop: '16px', borderTop: '1px solid #ccc', fontSize: '10px', color: '#888', textAlign: 'center' }}>
+          <p>{settings.reportFooter}</p>
+      </footer>
     </div>
   );
 }

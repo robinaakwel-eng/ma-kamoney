@@ -1,11 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { z } from 'zod';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Loader2 } from 'lucide-react';
 import { useAuthContext } from '@/contexts/AuthContext';
+import { useSettings } from '@/contexts/SettingsContext';
 import { useToast } from '@/hooks/use-toast';
 import { addExpense, addIncome, addGig } from '@/lib/actions';
 import { Button } from '@/components/ui/button';
@@ -44,14 +45,10 @@ const gigSchema = z.object({
   status: z.enum(['pending', 'in-progress', 'completed', 'paid', 'partial']),
 });
 
-const expenseCategories = [
-  'Groceries', 'Utilities', 'Transportation', 'Rent/Mortgage', 'Health & Wellness',
-  'Entertainment', 'Shopping', 'Dining Out', 'Education', 'Miscellaneous'
-];
-
 // Expense Form
 function ExpenseForm() {
   const { user } = useAuthContext();
+  const { settings, isLoading: isLoadingSettings } = useSettings();
   const { toast } = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -65,6 +62,18 @@ function ExpenseForm() {
       description: '',
     },
   });
+  
+  const tier = form.watch('tier');
+
+  const categories = useMemo(() => {
+    if (!settings || !tier) return [];
+    switch (tier) {
+        case 'Tier 1 (Fixed)': return settings.expenseCategories.tier1;
+        case 'Tier 2 (Discretionary)': return settings.expenseCategories.tier2;
+        case 'Tier 3 (Investment/One-time)': return settings.expenseCategories.tier3;
+        default: return [];
+    }
+  }, [settings, tier]);
 
   async function onSubmit(values: z.infer<typeof expenseSchema>) {
     if (!user) {
@@ -78,7 +87,13 @@ function ExpenseForm() {
         date: values.date.toISOString(),
       });
       toast({ title: 'Success', description: 'Expense has been logged.' });
-      form.reset();
+      form.reset({
+        amount: '' as any,
+        date: new Date(),
+        category: '',
+        tier: 'Tier 2 (Discretionary)',
+        description: '',
+      });
     } catch (error) {
       console.error(error);
       toast({ variant: 'destructive', title: 'Submission Error', description: 'Could not log your expense. Please try again.' });
@@ -115,18 +130,6 @@ function ExpenseForm() {
               </FormItem>
             )}
           />
-          <FormField control={form.control} name="category" render={({ field }) => (
-            <FormItem>
-              <FormLabel>Category</FormLabel>
-              <Select onValueChange={field.onChange} value={field.value ?? ''}>
-                <FormControl><SelectTrigger><SelectValue placeholder="Select a category" /></SelectTrigger></FormControl>
-                <SelectContent>
-                  {expenseCategories.map(cat => <SelectItem key={cat} value={cat}>{cat}</SelectItem>)}
-                </SelectContent>
-              </Select>
-              <FormMessage />
-            </FormItem>
-          )} />
           <FormField control={form.control} name="tier" render={({ field }) => (
             <FormItem>
               <FormLabel>Expense Tier</FormLabel>
@@ -136,6 +139,22 @@ function ExpenseForm() {
                   <SelectItem value="Tier 1 (Fixed)">Tier 1 (Fixed)</SelectItem>
                   <SelectItem value="Tier 2 (Discretionary)">Tier 2 (Discretionary)</SelectItem>
                   <SelectItem value="Tier 3 (Investment/One-time)">Tier 3 (Investment/One-time)</SelectItem>
+                </SelectContent>
+              </Select>
+              <FormMessage />
+            </FormItem>
+          )} />
+           <FormField control={form.control} name="category" render={({ field }) => (
+            <FormItem>
+              <FormLabel>Category</FormLabel>
+              <Select onValueChange={field.onChange} value={field.value ?? ''} disabled={isLoadingSettings || !tier}>
+                <FormControl><SelectTrigger><SelectValue placeholder={isLoadingSettings ? "Loading..." : "Select a category"} /></SelectTrigger></FormControl>
+                <SelectContent>
+                  {isLoadingSettings ? (
+                    <SelectItem value="loading" disabled>Loading categories...</SelectItem>
+                  ) : (
+                    categories.map(cat => <SelectItem key={cat} value={cat}>{cat}</SelectItem>)
+                  )}
                 </SelectContent>
               </Select>
               <FormMessage />

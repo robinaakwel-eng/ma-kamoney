@@ -1,6 +1,7 @@
 'use client';
 
 import type { Gig, Income, Expense } from '@/types';
+import { useSettings } from '@/contexts/SettingsContext';
 
 // 1. DEFINE MetricCard SUBCOMPONENT
 interface MetricCardProps {
@@ -38,18 +39,20 @@ interface ExecutiveSummaryProps {
 }
 
 export function ExecutiveSummary({ metrics, periodLabel }: ExecutiveSummaryProps) {
+  const { settings } = useSettings();
+  const fixedTarget = settings.mbmTargets.fixed;
 
   // 3. DEFINE FIXED LOAD STATUS LOGIC
   const getFixedLoadStatus = () => {
     if (!metrics.hasIncome) return { color: "text-slate-400", icon: "—", sub: "No income logged for period" };
-    if (metrics.fixedLoadPct <= 45) return { color: "text-emerald-400", icon: "✓", sub: `${50 - metrics.fixedLoadPct}% headroom (UGX ${metrics.deltaAmount.toLocaleString('en-UG')} buffer)` };
-    if (metrics.fixedLoadPct <= 50) return { color: "text-emerald-400", icon: "✓", sub: `MBM Compliant (${50 - metrics.fixedLoadPct}% headroom)` };
-    if (metrics.fixedLoadPct <= 60) return { color: "text-amber-400", icon: "⚠️", sub: `${metrics.fixedLoadPct - 50}% over — UGX ${metrics.deltaAmount.toLocaleString('en-UG')} reduction needed` };
-    return { color: "text-red-400", icon: "🚨", sub: `${metrics.fixedLoadPct - 50}% over — UGX ${metrics.deltaAmount.toLocaleString('en-UG')} reduction needed` };
+    if (metrics.fixedLoadPct <= (fixedTarget - 5)) return { color: "text-emerald-400", icon: "✓", sub: `${fixedTarget - metrics.fixedLoadPct}% headroom (${formatUGX(metrics.deltaAmount)} buffer)` };
+    if (metrics.fixedLoadPct <= fixedTarget) return { color: "text-emerald-400", icon: "✓", sub: `MBM Compliant (${fixedTarget - metrics.fixedLoadPct}% headroom)` };
+    if (metrics.fixedLoadPct <= (fixedTarget + 10)) return { color: "text-amber-400", icon: "⚠️", sub: `${metrics.fixedLoadPct - fixedTarget}% over — ${formatUGX(metrics.deltaAmount)} reduction needed` };
+    return { color: "text-red-400", icon: "🚨", sub: `${metrics.fixedLoadPct - fixedTarget}% over — ${formatUGX(metrics.deltaAmount)} reduction needed` };
   };
   const loadStatus = getFixedLoadStatus();
 
-  const formatUGX = (val: number) => `UGX ${val.toLocaleString('en-UG')}`;
+  const formatUGX = (val: number) => `${settings.currency} ${val.toLocaleString('en-UG')}`;
 
   return (
     <div className="p-6 bg-slate-800/50 border border-slate-700 rounded-xl mb-6">
