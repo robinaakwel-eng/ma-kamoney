@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { useState, useEffect, useMemo, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { format } from 'date-fns';
 import { useAuthContext } from '@/contexts/AuthContext';
@@ -17,28 +17,40 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
-import { Loader2, AlertCircle, Pencil, Trash2 } from 'lucide-react';
+import { Loader2, AlertCircle, Pencil, Trash2, FileText } from 'lucide-react';
 import { sanitizeAmount } from '@/lib/sanitizers';
 import { isoToLocalDate } from '@/lib/dateUtils';
 import type { Gig, Payment } from '@/types';
 import { MBMAllocator } from '@/components/MBMAllocator';
+import { cn } from '@/lib/utils';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+
 
 const formatUGX = (amount: number) => {
     if (typeof amount !== 'number') return `UGX 0`;
     return `UGX ${amount.toLocaleString('en-US')}`;
 };
 
-type GigViewMode = 'all' | 'active' | 'paid' | 'faulted';
+type IndividualGigFilter = 'all' | 'active' | 'paid' | 'faulted';
 
-export default function GigManagementPage() {
+function GigManagementPageContents() {
     const { user, isLoading } = useAuthContext();
     const router = useRouter();
+    const searchParams = useSearchParams();
     const { gigs, toggleGigFaultStatus, isLoadingFinancials, recordGigPayment, updateGig, deleteGig, updateGigPayment, deleteGigPayment } = useFinancials();
     const { toast } = useToast();
     const [togglingId, setTogglingId] = useState<string | null>(null);
 
     // View State
-    const [viewMode, setViewMode] = useState<GigViewMode>('all');
+    const view = searchParams.get('view') || 'individual';
+    const [individualFilter, setIndividualFilter] = useState<IndividualGigFilter>('all');
     
     // Payment Modal State
     const [activePaymentGigId, setActivePaymentGigId] = useState<string | null>(null);
@@ -74,15 +86,11 @@ export default function GigManagementPage() {
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
     const [isDeleting, setIsDeleting] = useState(false);
 
-    const getLocalToday = () => {
-       return isoToLocalDate(new Date().toISOString());
-    };
+    const getLocalToday = () => isoToLocalDate(new Date().toISOString());
     const [paymentDate, setPaymentDate] = useState(getLocalToday());
     
     useEffect(() => {
-        if (!isLoading && !user) {
-            router.push('/');
-        }
+        if (!isLoading && !user) router.push('/');
     }, [isLoading, user, router]);
 
     const resetPaymentForm = () => {
@@ -98,9 +106,7 @@ export default function GigManagementPage() {
         setActivePaymentGigId(gigId);
     };
 
-    const handleClosePaymentModal = () => {
-        setActivePaymentGigId(null);
-    };
+    const handleClosePaymentModal = () => setActivePaymentGigId(null);
 
     const handlePaymentSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -111,7 +117,6 @@ export default function GigManagementPage() {
             setPaymentFormError("Please enter a valid amount greater than zero.");
             return;
         }
-
         setPaymentFormError(null);
         setIsSubmittingPayment(true);
 
@@ -150,16 +155,12 @@ export default function GigManagementPage() {
         return () => document.removeEventListener('keydown', handleKeyDown);
     }, [editingGigId, editingPaymentId]);
 
-
     const handleToggle = async (gigId: string, isCurrentlyFaulted: boolean) => {
         setTogglingId(gigId);
         try {
             await toggleGigFaultStatus(gigId, isCurrentlyFaulted);
-        } catch (error) {
-            // Error is already toasted in the context
-        } finally {
-            setTogglingId(null);
-        }
+        } catch (error) { /* Toasted in context */ } 
+        finally { setTogglingId(null); }
     };
 
     const handleEditClick = (gig: Gig) => {
@@ -175,16 +176,12 @@ export default function GigManagementPage() {
         setConfirmDeleteId(null);
     };
 
-    const handleCancelEdit = () => {
-        setEditingGigId(null);
-        setEditError(null);
-    };
+    const handleCancelEdit = () => { setEditingGigId(null); setEditError(null); };
 
     const handleUpdateGig = async () => {
         if (!editingGigId) return;
         setIsSubmittingEdit(true);
         setEditError(null);
-
         try {
             const sanitizedTotalFee = sanitizeAmount(editTotalFee);
             await updateGig(editingGigId, {
@@ -209,11 +206,7 @@ export default function GigManagementPage() {
             await deleteGig(gigId);
             setConfirmDeleteId(null);
         } catch(error: any) {
-            toast({
-                variant: 'destructive',
-                title: 'Deletion Failed',
-                description: error.message || 'Could not delete gig.'
-            });
+            toast({ variant: 'destructive', title: 'Deletion Failed', description: error.message || 'Could not delete gig.' });
             setConfirmDeleteId(null);
         } finally {
             setIsDeleting(false);
@@ -232,16 +225,13 @@ export default function GigManagementPage() {
 
     const handleUpdatePayment = async () => {
         if (!editingPaymentGigId || !editingPaymentId) return;
-
         const safeAmount = sanitizeAmount(editPayAmount);
         if (safeAmount <= 0) {
             setEditPayError("Amount must be a positive number.");
             return;
         }
-
         setIsSubmittingPayEdit(true);
         setEditPayError(null);
-
         try {
             await updateGigPayment(editingPaymentGigId, editingPaymentId, safeAmount, editPayDate, editPayNote);
             handleCancelPaymentEdit();
@@ -252,17 +242,43 @@ export default function GigManagementPage() {
         }
     };
     
-    const filteredGigs = useMemo(() => {
-        if (viewMode === 'all') return gigs;
-        if (viewMode === 'active') return gigs.filter(g => g.status === 'pending' || g.status === 'partial');
-        return gigs.filter(g => g.status === viewMode);
-    }, [gigs, viewMode]);
-
-    const pipelineValue = useMemo(() => filteredGigs.reduce((sum, g) => sum + g.totalFee, 0), [filteredGigs]);
+    const filteredIndividualGigs = useMemo(() => {
+        if (individualFilter === 'all') return gigs;
+        if (individualFilter === 'active') return gigs.filter(g => g.status === 'pending' || g.status === 'partial');
+        return gigs.filter(g => g.status === individualFilter);
+    }, [gigs, individualFilter]);
     
-    if (isLoading || isLoadingFinancials || !user) {
-        return <FullScreenLoader />;
-    }
+    const pipelineValue = useMemo(() => filteredIndividualGigs.reduce((sum, g) => sum + g.totalFee, 0), [filteredIndividualGigs]);
+
+    const clientData = useMemo(() => {
+        if (view !== 'client') return [];
+        const clients: { [key: string]: { gigs: Gig[], totalBilled: number, totalPaid: number, totalOutstanding: number, totalFaulted: number } } = {};
+
+        gigs.filter(g => g.clientName).forEach(gig => {
+            if (!clients[gig.clientName]) {
+                clients[gig.clientName] = { gigs: [], totalBilled: 0, totalPaid: 0, totalOutstanding: 0, totalFaulted: 0 };
+            }
+            const client = clients[gig.clientName];
+            client.gigs.push(gig);
+            client.totalBilled += gig.totalFee;
+            client.totalPaid += gig.amountPaid;
+
+            if (gig.isFaulted) {
+                client.totalFaulted += gig.totalFee;
+            } else if (gig.status !== 'paid') {
+                client.totalOutstanding += gig.remainingBalance;
+            }
+        });
+        return Object.entries(clients)
+            .map(([clientName, data]) => ({
+                clientName,
+                ...data,
+                gigs: data.gigs.sort((a, b) => new Date(a.createdAt || a.dueDate).getTime() - new Date(b.createdAt || b.dueDate).getTime()),
+            }))
+            .sort((a, b) => a.clientName.localeCompare(b.clientName));
+    }, [gigs, view]);
+
+    if (isLoading || isLoadingFinancials || !user) return <FullScreenLoader />;
     
     const getBadgeClass = (status: Gig['status']) => {
         switch (status) {
@@ -281,231 +297,221 @@ export default function GigManagementPage() {
             <h1 className="text-3xl font-bold tracking-tight">Gig Management</h1>
 
             <div className="flex items-center gap-2">
-                <Button variant={viewMode === 'all' ? 'default' : 'outline'} onClick={() => setViewMode('all')}>All</Button>
-                <Button variant={viewMode === 'active' ? 'default' : 'outline'} onClick={() => setViewMode('active')}>Active</Button>
-                <Button variant={viewMode === 'paid' ? 'default' : 'outline'} onClick={() => setViewMode('paid')}>Paid</Button>
-                <Button variant={viewMode === 'faulted' ? 'default' : 'outline'} onClick={() => setViewMode('faulted')}>Faulted</Button>
+                <Button variant={view === 'individual' ? 'default' : 'outline'} onClick={() => router.replace('/gigs?view=individual')}>Individual Gigs</Button>
+                <Button variant={view === 'client' ? 'default' : 'outline'} onClick={() => router.replace('/gigs?view=client')}>Client View</Button>
             </div>
             
-            <div className="grid gap-4 md:grid-cols-2">
-                 <Card>
-                    <CardHeader className="pb-2">
-                        <CardDescription>Pipeline Value</CardDescription>
-                        <CardTitle className="text-4xl">{formatUGX(pipelineValue)}</CardTitle>
-                    </CardHeader>
-                </Card>
-                <Card>
-                    <CardHeader className="pb-2">
-                        <CardDescription>Gig Count</CardDescription>
-                        <CardTitle className="text-4xl">{filteredGigs.length}</CardTitle>
-                    </CardHeader>
-                </Card>
-            </div>
-            
-            {filteredGigs.length === 0 ? (
-                 <div className="text-center p-8 text-slate-400 border-2 border-dashed rounded-lg">
-                    No gigs for this status. Add a gig from the{' '}
-                    <Link href="/cash-flow" className="text-primary underline">
-                        Cash Flow & Gigs
-                    </Link> page.
-                </div>
+            {view === 'client' ? (
+                clientData.length === 0 ? (
+                    <div className="text-center p-8 text-slate-400 border-2 border-dashed rounded-lg">
+                        No gigs with clients logged yet. Add one from the{' '}
+                        <Link href="/cash-flow" className="text-primary underline">Cash Flow & Gigs</Link> page.
+                    </div>
+                ) : (
+                    <div className="space-y-8">
+                        {clientData.map(client => {
+                            let runningBalance = 0;
+                            return (
+                                <Card key={client.clientName} className="flex flex-col">
+                                    <CardHeader>
+                                        <div className="flex flex-wrap justify-between items-center gap-4">
+                                            <CardTitle className="text-2xl">{client.clientName}</CardTitle>
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <Badge>Billed: {formatUGX(client.totalBilled)}</Badge>
+                                                <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/30">Paid: {formatUGX(client.totalPaid)}</Badge>
+                                                <Badge className={client.totalOutstanding > 0 ? "bg-amber-500/20 text-amber-300 border-amber-500/30" : "bg-slate-700 text-slate-300 border-slate-600"}>
+                                                    Outstanding: {formatUGX(client.totalOutstanding)}
+                                                </Badge>
+                                                <Button variant="outline" size="sm" className="bg-slate-800">
+                                                    <FileText className="mr-2 h-4 w-4" />
+                                                    Generate PDF
+                                                </Button>
+                                            </div>
+                                        </div>
+                                    </CardHeader>
+                                    <CardContent>
+                                        <div className="overflow-x-auto">
+                                            <Table>
+                                                <TableHeader>
+                                                    <TableRow>
+                                                        <TableHead>Date</TableHead>
+                                                        <TableHead>Invoice #</TableHead>
+                                                        <TableHead>Description</TableHead>
+                                                        <TableHead className="text-right">Billed</TableHead>
+                                                        <TableHead className="text-right">Paid</TableHead>
+                                                        <TableHead className="text-right">Running Balance</TableHead>
+                                                    </TableRow>
+                                                </TableHeader>
+                                                <TableBody>
+                                                    {client.gigs.map(gig => {
+                                                        runningBalance += (gig.totalFee - gig.amountPaid);
+                                                        const rowClasses = cn({
+                                                            'text-slate-500': gig.status === 'paid' && !gig.isFaulted,
+                                                            'text-red-400/50': gig.isFaulted
+                                                        });
+                                                        return (
+                                                            <TableRow key={gig.id} className={rowClasses}>
+                                                                <TableCell>{format(new Date(gig.dueDate), 'yyyy-MM-dd')}</TableCell>
+                                                                <TableCell>{gig.invoiceNumber || 'N/A'}</TableCell>
+                                                                <TableCell className="max-w-xs truncate">
+                                                                    {gig.isFaulted && <Badge variant="destructive" className="mr-2">WRITTEN OFF</Badge>}
+                                                                    {gig.description}
+                                                                </TableCell>
+                                                                <TableCell className="text-right font-mono">{formatUGX(gig.totalFee)}</TableCell>
+                                                                <TableCell className="text-right font-mono">{formatUGX(gig.amountPaid)}</TableCell>
+                                                                <TableCell className="text-right font-mono">{formatUGX(runningBalance)}</TableCell>
+                                                            </TableRow>
+                                                        )
+                                                    })}
+                                                </TableBody>
+                                            </Table>
+                                        </div>
+                                    </CardContent>
+                                    <CardFooter className="bg-black/20 p-4 flex justify-end">
+                                        {client.totalOutstanding > 0 ? (
+                                             <p className="font-bold">Total Outstanding: <span className="text-amber-300 font-mono">{formatUGX(client.totalOutstanding)}</span></p>
+                                        ) : (
+                                            <p className="font-bold text-emerald-400">All invoices settled ✓</p>
+                                        )}
+                                    </CardFooter>
+                                </Card>
+                            )
+                        })}
+                    </div>
+                )
             ) : (
-                <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-                    {filteredGigs.map((gig) => (
-                        <Card key={gig.id} className={`flex flex-col transition-colors ${gig.isFaulted ? 'bg-muted/30 border-dashed' : ''} ${editingGigId === gig.id ? 'ring-2 ring-primary' : ''}`}>
-                            <CardHeader>
-                                {editingGigId !== gig.id && (
-                                    <>
-                                        <div className="flex justify-between items-start">
-                                            <CardTitle className="truncate pr-4">{gig.clientName}</CardTitle>
-                                            <Badge variant="outline" className={getBadgeClass(gig.status)}>{gig.status}</Badge>
-                                        </div>
-                                        {gig.invoiceNumber && <CardDescription className="pt-1 font-mono text-xs">#{gig.invoiceNumber}</CardDescription>}
-                                        {gig.description && <CardDescription className="pt-1">{gig.description}</CardDescription>}
-                                        <CardDescription>
-                                            Due: {format(new Date(gig.dueDate), 'PPP')}
-                                        </CardDescription>
-                                    </>
-                                )}
+                <>
+                    <div className="flex items-center gap-2">
+                        <Button variant={individualFilter === 'all' ? 'secondary' : 'outline'} onClick={() => setIndividualFilter('all')}>All</Button>
+                        <Button variant={individualFilter === 'active' ? 'secondary' : 'outline'} onClick={() => setIndividualFilter('active')}>Active</Button>
+                        <Button variant={individualFilter === 'paid' ? 'secondary' : 'outline'} onClick={() => setIndividualFilter('paid')}>Paid</Button>
+                        <Button variant={individualFilter === 'faulted' ? 'secondary' : 'outline'} onClick={() => setIndividualFilter('faulted')}>Faulted</Button>
+                    </div>
+            
+                    <div className="grid gap-4 md:grid-cols-2">
+                        <Card>
+                            <CardHeader className="pb-2">
+                                <CardDescription>Pipeline Value</CardDescription>
+                                <CardTitle className="text-4xl">{formatUGX(pipelineValue)}</CardTitle>
                             </CardHeader>
-                            <CardContent className="flex-grow space-y-3">
-                                {editingGigId === gig.id ? (
-                                    <div className="space-y-4">
-                                        {editError && (
-                                            <Alert variant="destructive">
-                                                <AlertCircle className="h-4 w-4" />
-                                                <AlertTitle>Update Error</AlertTitle>
-                                                <AlertDescription>{editError}</AlertDescription>
-                                            </Alert>
-                                        )}
-                                        <div className="space-y-2">
-                                            <Label htmlFor={`edit-client-${gig.id}`}>Client Name</Label>
-                                            <Input id={`edit-client-${gig.id}`} value={editClientName || ''} onChange={(e) => setEditClientName(e.target.value)} />
-                                        </div>
-                                        <div className="space-y-2">
-                                            <Label htmlFor={`edit-invoice-${gig.id}`}>Invoice Number</Label>
-                                            <Input id={`edit-invoice-${gig.id}`} value={editInvoiceNumber || ''} onChange={(e) => setEditInvoiceNumber(e.target.value)} />
-                                        </div>
-                                        <div className="space-y-2">
-                                            <Label htmlFor={`edit-fee-${gig.id}`}>Total Fee</Label>
-                                            <Input id={`edit-fee-${gig.id}`} type="number" value={editTotalFee || ''} onChange={(e) => setEditTotalFee(e.target.value)} />
-                                        </div>
-                                        <div className="space-y-2">
-                                            <Label htmlFor={`edit-due-${gig.id}`}>Due Date</Label>
-                                            <Input id={`edit-due-${gig.id}`} type="date" value={editDueDate || ''} onChange={(e) => setEditDueDate(e.target.value)} />
-                                        </div>
-                                        <div className="space-y-2">
-                                            <Label htmlFor={`edit-desc-${gig.id}`}>Description (Optional)</Label>
-                                            <Textarea id={`edit-desc-${gig.id}`} value={editDescription || ''} onChange={(e) => setEditDescription(e.target.value)} />
-                                        </div>
-                                    </div>
-                                ) : (
-                                    <>
-                                        <div className="flex justify-between text-sm">
-                                            <span className="text-muted-foreground">Total Fee:</span>
-                                            <span className="font-mono">{formatUGX(gig.totalFee)}</span>
-                                        </div>
-                                        <div className="flex justify-between text-sm">
-                                            <span className="text-muted-foreground">Amount Paid:</span>
-                                            <span className="font-mono">{formatUGX(gig.amountPaid)}</span>
-                                        </div>
-                                        <div className="flex justify-between font-semibold">
-                                            <span className="text-muted-foreground">Balance:</span>
-                                            <span className="font-mono">{formatUGX(gig.remainingBalance)}</span>
-                                        </div>
-                                        
-                                        {gig.payments.length > 0 && (
-                                            <div className="mt-4 pt-4 border-t">
-                                                <h4 className="text-sm font-semibold mb-2">Payment History</h4>
-                                                <ul className="space-y-3">
-                                                    {gig.payments.map(p => (
-                                                        <li key={p.id}>
-                                                            {editingPaymentGigId === gig.id && editingPaymentId === p.id ? (
-                                                                <div className="p-3 bg-muted/50 rounded-lg space-y-4">
-                                                                    {editPayError && <Alert variant="destructive"><AlertDescription>{editPayError}</AlertDescription></Alert>}
-                                                                    <div className="space-y-2">
-                                                                        <Label htmlFor={`pay-amount-${p.id}`} className="text-xs">Amount</Label>
-                                                                        <Input id={`pay-amount-${p.id}`} type="number" value={editPayAmount} onChange={e => setEditPayAmount(e.target.value)} />
-                                                                    </div>
-                                                                    <div className="space-y-2">
-                                                                        <Label htmlFor={`pay-date-${p.id}`} className="text-xs">Date</Label>
-                                                                        <Input id={`pay-date-${p.id}`} type="date" value={editPayDate} onChange={e => setEditPayDate(e.target.value)} />
-                                                                    </div>
-                                                                    <div className="space-y-2">
-                                                                        <Label htmlFor={`pay-note-${p.id}`} className="text-xs">Note</Label>
-                                                                        <Input id={`pay-note-${p.id}`} value={editPayNote} onChange={e => setEditPayNote(e.target.value)} />
-                                                                    </div>
-                                                                    <MBMAllocator amount={sanitizeAmount(editPayAmount)} title="MBM Recalculation" subtitle="Updated routing for this payment" compact={true} />
-                                                                    <div className="flex gap-2 justify-end">
-                                                                        <Button variant="ghost" size="sm" onClick={handleCancelPaymentEdit} disabled={isSubmittingPayEdit}>Cancel</Button>
-                                                                        <Button size="sm" onClick={handleUpdatePayment} disabled={isSubmittingPayEdit}>
-                                                                            {isSubmittingPayEdit ? <Loader2 className="h-4 w-4 animate-spin"/> : 'Save'}
-                                                                        </Button>
-                                                                    </div>
-                                                                </div>
-                                                            ) : (
-                                                                <>
-                                                                    <div className="flex justify-between items-center text-sm">
-                                                                        <div>
-                                                                            <p className="font-mono">{formatUGX(p.amount)}</p>
-                                                                            <p className="text-xs text-muted-foreground">{format(new Date(p.date), 'PPP')}</p>
-                                                                            {p.note && <p className="text-xs italic text-muted-foreground">"{p.note}"</p>}
-                                                                        </div>
-                                                                         <div className="flex items-center">
-                                                                            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleEditPaymentClick(gig, p)}>
-                                                                                <Pencil className="h-4 w-4" />
-                                                                            </Button>
-                                                                             <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive/70 hover:text-destructive" onClick={() => setConfirmDeletePaymentId(p.id)}>
-                                                                                <Trash2 className="h-4 w-4" />
-                                                                            </Button>
-                                                                        </div>
-                                                                    </div>
-                                                                    {confirmDeletePaymentId === p.id && (
-                                                                        <div className="mt-2 p-3 bg-destructive/10 border border-destructive/20 rounded-lg text-sm">
-                                                                            <p className="font-semibold mb-2">Delete this payment?</p>
-                                                                            <p className="text-xs text-destructive mb-3">This will also delete the linked income record. This cannot be undone.</p>
-                                                                            <div className="flex gap-2 justify-end">
-                                                                                <Button size="sm" variant="ghost" onClick={() => setConfirmDeletePaymentId(null)} disabled={isDeletingPayment}>Cancel</Button>
-                                                                                <Button size="sm" variant="destructive" onClick={async () => {
-                                                                                    setIsDeletingPayment(true);
-                                                                                    try {
-                                                                                        await deleteGigPayment(gig.id, p.id);
-                                                                                        setConfirmDeletePaymentId(null);
-                                                                                    } catch (e) {
-                                                                                        // toast is handled in context
-                                                                                    } finally {
-                                                                                        setIsDeletingPayment(false);
-                                                                                    }
-                                                                                }} disabled={isDeletingPayment}>
-                                                                                    {isDeletingPayment ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Yes, Delete'}
-                                                                                </Button>
-                                                                            </div>
-                                                                        </div>
-                                                                    )}
-                                                                </>
-                                                            )}
-                                                        </li>
-                                                    ))}
-                                                </ul>
-                                            </div>
-                                        )}
-                                    </>
-                                )}
-                            </CardContent>
-                            <CardFooter className="flex flex-col items-start bg-black/5 dark:bg-black/20 p-4">
-                               <div className="flex items-center space-x-2 mb-4">
-                                  <Switch id={`fault-switch-${gig.id}`} checked={gig.isFaulted} onCheckedChange={() => handleToggle(gig.id, gig.isFaulted)} disabled={togglingId === gig.id} aria-label="Toggle faulted status" />
-                                  <Label htmlFor={`fault-switch-${gig.id}`} className="text-xs font-semibold">Faulted</Label>
-                                  {togglingId === gig.id && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
-                               </div>
-
-                                {editingGigId === gig.id ? (
-                                    <div className="flex w-full justify-end gap-2">
-                                        <Button variant="ghost" onClick={handleCancelEdit} disabled={isSubmittingEdit}>Cancel</Button>
-                                        <Button onClick={handleUpdateGig} disabled={isSubmittingEdit} className="w-full sm:flex-1 min-w-[120px]">
-                                            {isSubmittingEdit ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving...</> : 'Save Changes'}
-                                        </Button>
-                                    </div>
-                                ) : (
-                                   <div className="flex flex-wrap items-center gap-2 w-full">
-                                    {confirmDeleteId === gig.id ? (
-                                        <div className="w-full">
-                                            <p className="text-sm w-full mb-2">Delete? This cannot be undone.</p>
-                                            {gig.payments.length > 0 && (
-                                                <p className="text-xs text-destructive mb-2">
-                                                    ⚠️ This gig has {gig.payments.length} payment(s) totalling {formatUGX(gig.amountPaid)}. Remember to delete the corresponding income entries manually.
-                                                </p>
-                                            )}
-                                            <div className="flex flex-wrap items-center gap-2 w-full">
-                                                <Button variant="destructive" size="sm" onClick={() => handleDeleteGig(gig.id)} disabled={isDeleting} className="w-full sm:flex-1 min-w-[120px]">
-                                                  {isDeleting ? <Loader2 className="h-4 w-4 animate-spin"/> : 'Yes, Delete'}
-                                                </Button>
-                                                <Button variant="ghost" size="sm" onClick={() => setConfirmDeleteId(null)} disabled={isDeleting} className="w-full sm:flex-1 min-w-[120px]">
-                                                  Cancel
-                                                </Button>
-                                            </div>
-                                        </div>
-                                      ) : (
-                                        <>
-                                            {gig.status !== 'paid' && !gig.isFaulted && 
-                                              <Button variant="outline" size="sm" onClick={() => handleOpenPaymentModal(gig.id)} className="w-full sm:flex-1 min-w-[120px]">
-                                                Record Payment
-                                              </Button>
-                                            }
-                                            <Button variant="outline" size="sm" onClick={() => handleEditClick(gig)} className="w-full sm:flex-1 min-w-[120px]">
-                                              Edit
-                                            </Button>
-                                            <Button variant="destructive" size="sm" onClick={() => setConfirmDeleteId(gig.id)} className="w-full sm:flex-1 min-w-[120px]">
-                                                Delete
-                                            </Button>
-                                        </>
-                                      )}
-                                   </div>
-                                )}
-                            </CardFooter>
                         </Card>
-                    ))}
-                </div>
+                        <Card>
+                            <CardHeader className="pb-2">
+                                <CardDescription>Gig Count</CardDescription>
+                                <CardTitle className="text-4xl">{filteredIndividualGigs.length}</CardTitle>
+                            </CardHeader>
+                        </Card>
+                    </div>
+            
+                    {filteredIndividualGigs.length === 0 ? (
+                        <div className="text-center p-8 text-slate-400 border-2 border-dashed rounded-lg">
+                            No gigs for this status. Add a gig from the{' '}
+                            <Link href="/cash-flow" className="text-primary underline">Cash Flow & Gigs</Link> page.
+                        </div>
+                    ) : (
+                        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                            {filteredIndividualGigs.map((gig) => (
+                                <Card key={gig.id} className={`flex flex-col transition-colors ${gig.isFaulted ? 'bg-muted/30 border-dashed' : ''} ${editingGigId === gig.id ? 'ring-2 ring-primary' : ''}`}>
+                                    <CardHeader>
+                                        {editingGigId !== gig.id && (
+                                            <>
+                                                <div className="flex justify-between items-start">
+                                                    <CardTitle className="truncate pr-4">{gig.clientName}</CardTitle>
+                                                    <Badge variant="outline" className={getBadgeClass(gig.status)}>{gig.status}</Badge>
+                                                </div>
+                                                {gig.invoiceNumber && <CardDescription className="pt-1 font-mono text-xs">#{gig.invoiceNumber}</CardDescription>}
+                                                {gig.description && <CardDescription className="pt-1">{gig.description}</CardDescription>}
+                                                <CardDescription>Due: {format(new Date(gig.dueDate), 'PPP')}</CardDescription>
+                                            </>
+                                        )}
+                                    </CardHeader>
+                                    <CardContent className="flex-grow space-y-3">
+                                        {editingGigId === gig.id ? (
+                                            <div className="space-y-4">
+                                                {editError && <Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertTitle>Update Error</AlertTitle><AlertDescription>{editError}</AlertDescription></Alert>}
+                                                <div className="space-y-2"><Label htmlFor={`edit-client-${gig.id}`}>Client Name</Label><Input id={`edit-client-${gig.id}`} value={editClientName || ''} onChange={(e) => setEditClientName(e.target.value)} /></div>
+                                                <div className="space-y-2"><Label htmlFor={`edit-invoice-${gig.id}`}>Invoice Number</Label><Input id={`edit-invoice-${gig.id}`} value={editInvoiceNumber || ''} onChange={(e) => setEditInvoiceNumber(e.target.value)} /></div>
+                                                <div className="space-y-2"><Label htmlFor={`edit-fee-${gig.id}`}>Total Fee</Label><Input id={`edit-fee-${gig.id}`} type="number" value={editTotalFee || ''} onChange={(e) => setEditTotalFee(e.target.value)} /></div>
+                                                <div className="space-y-2"><Label htmlFor={`edit-due-${gig.id}`}>Due Date</Label><Input id={`edit-due-${gig.id}`} type="date" value={editDueDate || ''} onChange={(e) => setEditDueDate(e.target.value)} /></div>
+                                                <div className="space-y-2"><Label htmlFor={`edit-desc-${gig.id}`}>Description (Optional)</Label><Textarea id={`edit-desc-${gig.id}`} value={editDescription || ''} onChange={(e) => setEditDescription(e.target.value)} /></div>
+                                            </div>
+                                        ) : (
+                                            <>
+                                                <div className="flex justify-between text-sm"><span className="text-muted-foreground">Total Fee:</span><span className="font-mono">{formatUGX(gig.totalFee)}</span></div>
+                                                <div className="flex justify-between text-sm"><span className="text-muted-foreground">Amount Paid:</span><span className="font-mono">{formatUGX(gig.amountPaid)}</span></div>
+                                                <div className="flex justify-between font-semibold"><span className="text-muted-foreground">Balance:</span><span className="font-mono">{formatUGX(gig.remainingBalance)}</span></div>
+                                                {gig.payments.length > 0 && (
+                                                    <div className="mt-4 pt-4 border-t">
+                                                        <h4 className="text-sm font-semibold mb-2">Payment History</h4>
+                                                        <ul className="space-y-3">
+                                                            {gig.payments.map(p => (
+                                                                <li key={p.id}>
+                                                                    {editingPaymentGigId === gig.id && editingPaymentId === p.id ? (
+                                                                        <div className="p-3 bg-muted/50 rounded-lg space-y-4">
+                                                                            {editPayError && <Alert variant="destructive"><AlertDescription>{editPayError}</AlertDescription></Alert>}
+                                                                            <div className="space-y-2"><Label htmlFor={`pay-amount-${p.id}`} className="text-xs">Amount</Label><Input id={`pay-amount-${p.id}`} type="number" value={editPayAmount} onChange={e => setEditPayAmount(e.target.value)} /></div>
+                                                                            <div className="space-y-2"><Label htmlFor={`pay-date-${p.id}`} className="text-xs">Date</Label><Input id={`pay-date-${p.id}`} type="date" value={editPayDate} onChange={e => setEditPayDate(e.target.value)} /></div>
+                                                                            <div className="space-y-2"><Label htmlFor={`pay-note-${p.id}`} className="text-xs">Note</Label><Input id={`pay-note-${p.id}`} value={editPayNote} onChange={e => setEditPayNote(e.target.value)} /></div>
+                                                                            <MBMAllocator amount={sanitizeAmount(editPayAmount)} title="MBM Recalculation" subtitle="Updated routing for this payment" compact={true} />
+                                                                            <div className="flex gap-2 justify-end"><Button variant="ghost" size="sm" onClick={handleCancelPaymentEdit} disabled={isSubmittingPayEdit}>Cancel</Button><Button size="sm" onClick={handleUpdatePayment} disabled={isSubmittingPayEdit}>{isSubmittingPayEdit ? <Loader2 className="h-4 w-4 animate-spin"/> : 'Save'}</Button></div>
+                                                                        </div>
+                                                                    ) : (
+                                                                        <>
+                                                                            <div className="flex justify-between items-center text-sm">
+                                                                                <div><p className="font-mono">{formatUGX(p.amount)}</p><p className="text-xs text-muted-foreground">{format(new Date(p.date), 'PPP')}</p>{p.note && <p className="text-xs italic text-muted-foreground">"{p.note}"</p>}</div>
+                                                                                <div className="flex items-center"><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleEditPaymentClick(gig, p)}><Pencil className="h-4 w-4" /></Button><Button variant="ghost" size="icon" className="h-8 w-8 text-destructive/70 hover:text-destructive" onClick={() => setConfirmDeletePaymentId(p.id)}><Trash2 className="h-4 w-4" /></Button></div>
+                                                                            </div>
+                                                                            {confirmDeletePaymentId === p.id && (
+                                                                                <div className="mt-2 p-3 bg-destructive/10 border border-destructive/20 rounded-lg text-sm">
+                                                                                    <p className="font-semibold mb-2">Delete this payment?</p><p className="text-xs text-destructive mb-3">This will also delete the linked income record. This cannot be undone.</p>
+                                                                                    <div className="flex gap-2 justify-end">
+                                                                                        <Button size="sm" variant="ghost" onClick={() => setConfirmDeletePaymentId(null)} disabled={isDeletingPayment}>Cancel</Button>
+                                                                                        <Button size="sm" variant="destructive" onClick={async () => { setIsDeletingPayment(true); try { await deleteGigPayment(gig.id, p.id); setConfirmDeletePaymentId(null); } catch (e) {} finally { setIsDeletingPayment(false); } }} disabled={isDeletingPayment}>
+                                                                                            {isDeletingPayment ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Yes, Delete'}
+                                                                                        </Button>
+                                                                                    </div>
+                                                                                </div>
+                                                                            )}
+                                                                        </>
+                                                                    )}
+                                                                </li>
+                                                            ))}
+                                                        </ul>
+                                                    </div>
+                                                )}
+                                            </>
+                                        )}
+                                    </CardContent>
+                                    <CardFooter className="flex flex-col items-start bg-black/5 dark:bg-black/20 p-4">
+                                        <div className="flex items-center space-x-2 mb-4"><Switch id={`fault-switch-${gig.id}`} checked={gig.isFaulted} onCheckedChange={() => handleToggle(gig.id, gig.isFaulted)} disabled={togglingId === gig.id} aria-label="Toggle faulted status" /><Label htmlFor={`fault-switch-${gig.id}`} className="text-xs font-semibold">Faulted</Label>{togglingId === gig.id && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}</div>
+                                        {editingGigId === gig.id ? (
+                                            <div className="flex w-full justify-end gap-2"><Button variant="ghost" onClick={handleCancelEdit} disabled={isSubmittingEdit}>Cancel</Button><Button onClick={handleUpdateGig} disabled={isSubmittingEdit} className="w-full sm:flex-1 min-w-[120px]">{isSubmittingEdit ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving...</> : 'Save Changes'}</Button></div>
+                                        ) : (
+                                            <div className="flex flex-wrap items-center gap-2 w-full">
+                                                {confirmDeleteId === gig.id ? (
+                                                    <div className="w-full">
+                                                        <p className="text-sm w-full mb-2">Delete? This cannot be undone.</p>
+                                                        {gig.payments.length > 0 && <p className="text-xs text-destructive mb-2">⚠️ This gig has {gig.payments.length} payment(s) totalling {formatUGX(gig.amountPaid)}. Remember to delete the corresponding income entries manually.</p>}
+                                                        <div className="flex flex-wrap items-center gap-2 w-full">
+                                                            <Button variant="destructive" size="sm" onClick={() => handleDeleteGig(gig.id)} disabled={isDeleting} className="w-full sm:flex-1 min-w-[120px]">{isDeleting ? <Loader2 className="h-4 w-4 animate-spin"/> : 'Yes, Delete'}</Button>
+                                                            <Button variant="ghost" size="sm" onClick={() => setConfirmDeleteId(null)} disabled={isDeleting} className="w-full sm:flex-1 min-w-[120px]">Cancel</Button>
+                                                        </div>
+                                                    </div>
+                                                ) : (
+                                                    <>
+                                                        {gig.status !== 'paid' && !gig.isFaulted && <Button variant="outline" size="sm" onClick={() => handleOpenPaymentModal(gig.id)} className="w-full sm:flex-1 min-w-[120px]">Record Payment</Button>}
+                                                        <Button variant="outline" size="sm" onClick={() => handleEditClick(gig)} className="w-full sm:flex-1 min-w-[120px]">Edit</Button>
+                                                        <Button variant="destructive" size="sm" onClick={() => setConfirmDeleteId(gig.id)} className="w-full sm:flex-1 min-w-[120px]">Delete</Button>
+                                                    </>
+                                                )}
+                                            </div>
+                                        )}
+                                    </CardFooter>
+                                </Card>
+                            ))}
+                        </div>
+                    )}
+                </>
             )}
 
             <Dialog open={!!activePaymentGigId} onOpenChange={(isOpen) => { if (!isOpen) handleClosePaymentModal(); }}>
@@ -515,39 +521,26 @@ export default function GigManagementPage() {
                         <DialogDescription>Enter payment details. This will also create an income entry.</DialogDescription>
                     </DialogHeader>
                     <form id="payment-form" onSubmit={handlePaymentSubmit} className="grid gap-4 py-4">
-                        {paymentFormError && (
-                            <Alert variant="destructive">
-                                <AlertCircle className="h-4 w-4" />
-                                <AlertTitle>Validation Error</AlertTitle>
-                                <AlertDescription>{paymentFormError}</AlertDescription>
-                            </Alert>
-                        )}
-                        <div className="grid grid-cols-4 items-center gap-4">
-                            <Label htmlFor="amount" className="text-right">Amount</Label>
-                            <Input id="amount" type="number" value={paymentAmount} onChange={(e) => setPaymentAmount(e.target.value)} className="col-span-3" placeholder="0.00" />
-                        </div>
-                        <div className="grid grid-cols-4 items-center gap-4">
-                            <Label htmlFor="date" className="text-right">Date</Label>
-                            <Input id="date" type="date" value={paymentDate} onChange={(e) => setPaymentDate(e.target.value)} className="col-span-3" />
-                        </div>
-                        <div className="grid grid-cols-4 items-center gap-4">
-                            <Label htmlFor="note" className="text-right">Note</Label>
-                            <Input id="note" value={paymentNote} onChange={(e) => setPaymentNote(e.target.value)} className="col-span-3" placeholder="(Optional)" />
-                        </div>
+                        {paymentFormError && <Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertTitle>Validation Error</AlertTitle><AlertDescription>{paymentFormError}</AlertDescription></Alert>}
+                        <div className="grid grid-cols-4 items-center gap-4"><Label htmlFor="amount" className="text-right">Amount</Label><Input id="amount" type="number" value={paymentAmount} onChange={(e) => setPaymentAmount(e.target.value)} className="col-span-3" placeholder="0.00" /></div>
+                        <div className="grid grid-cols-4 items-center gap-4"><Label htmlFor="date" className="text-right">Date</Label><Input id="date" type="date" value={paymentDate} onChange={(e) => setPaymentDate(e.target.value)} className="col-span-3" /></div>
+                        <div className="grid grid-cols-4 items-center gap-4"><Label htmlFor="note" className="text-right">Note</Label><Input id="note" value={paymentNote} onChange={(e) => setPaymentNote(e.target.value)} className="col-span-3" placeholder="(Optional)" /></div>
                         <MBMAllocator amount={sanitizeAmount(paymentAmount)} title="MBM Milestone Split" subtitle="Route this gig payment to your four buckets" compact={true} />
                     </form>
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={handleClosePaymentModal} disabled={isSubmittingPayment}>Cancel</Button>
-                        <Button type="submit" form="payment-form" disabled={isSubmittingPayment}>
-                            {isSubmittingPayment ? (
-                                <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Submitting...</>
-                            ) : (
-                                'Submit Payment'
-                            )}
-                        </Button>
+                        <Button type="submit" form="payment-form" disabled={isSubmittingPayment}>{isSubmittingPayment ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Submitting...</> : 'Submit Payment'}</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
         </main>
     );
+}
+
+export default function GigManagementPage() {
+  return (
+    <Suspense fallback={<FullScreenLoader />}>
+      <GigManagementPageContents />
+    </Suspense>
+  )
 }
