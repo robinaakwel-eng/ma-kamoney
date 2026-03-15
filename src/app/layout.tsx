@@ -3,6 +3,7 @@ import './globals.css';
 import { Toaster } from '@/components/ui/toaster';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { FinancialProvider } from '@/contexts/FinancialContext';
+import { SettingsProvider } from '@/contexts/SettingsContext';
 import { AppLayout } from '@/components/layout/AppLayout';
 
 export const metadata: Metadata = {
@@ -25,9 +26,11 @@ export default function RootLayout({
       <body className="font-body antialiased">
         <AuthProvider>
           <FinancialProvider>
-            <AppLayout>
-              {children}
-            </AppLayout>
+            <SettingsProvider>
+              <AppLayout>
+                {children}
+              </AppLayout>
+            </SettingsProvider>
             <Toaster />
           </FinancialProvider>
         </AuthProvider>
