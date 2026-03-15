@@ -42,6 +42,8 @@ export function ExecutiveSummary({ metrics, periodLabel }: ExecutiveSummaryProps
   const { settings } = useSettings();
   const fixedTarget = settings.mbmTargets.fixed;
 
+  const formatUGX = (val: number) => `${settings.currency} ${val.toLocaleString('en-UG')}`;
+
   // 3. DEFINE FIXED LOAD STATUS LOGIC
   const getFixedLoadStatus = () => {
     if (!metrics.hasIncome) return { color: "text-slate-400", icon: "—", sub: "No income logged for period" };
@@ -51,8 +53,6 @@ export function ExecutiveSummary({ metrics, periodLabel }: ExecutiveSummaryProps
     return { color: "text-red-400", icon: "🚨", sub: `${metrics.fixedLoadPct - fixedTarget}% over — ${formatUGX(metrics.deltaAmount)} reduction needed` };
   };
   const loadStatus = getFixedLoadStatus();
-
-  const formatUGX = (val: number) => `${settings.currency} ${val.toLocaleString('en-UG')}`;
 
   return (
     <div className="p-6 bg-slate-800/50 border border-slate-700 rounded-xl mb-6">
