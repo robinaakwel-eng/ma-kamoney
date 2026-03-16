@@ -71,7 +71,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-zinc-900/50">
+    <div className="min-h-screen bg-background">
       {/* Desktop sidebar */}
       <aside className="fixed top-0 left-0 z-20 hidden h-full w-64 border-r border-slate-800 lg:block">
         <SidebarContent />
