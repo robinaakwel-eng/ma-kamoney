@@ -16,6 +16,7 @@ import {
     Bar,
     XAxis,
     YAxis,
+    CartesianGrid,
     ReferenceLine,
 } from 'recharts';
 import {
@@ -26,6 +27,12 @@ import { createMonthFilter, getCurrentMonthName } from '@/lib/dateUtils';
 const formatUGX = (value: number) => {
     if (typeof value !== 'number') return `UGX 0`;
     return `UGX ${value.toLocaleString('en-US')}`;
+};
+
+const formatYAxis = (value: number) => {
+    if (value >= 1000000) return (value / 1000000).toFixed(1) + 'M';
+    if (value >= 1000) return (value / 1000).toFixed(0) + 'K';
+    return String(value);
 };
 
 const CustomTooltip = ({ active, payload }: any) => {
@@ -173,7 +180,7 @@ function MBMHealthChart({ monthFilter, monthName }: { monthFilter: (isoDate: str
 }
 
 export function DashboardCharts() {
-    const { gigs } = useFinancials();
+    const { gigs, income, expenses } = useFinancials();
     const now = new Date();
     const currentMonth = now.getMonth();
     const currentYear = now.getFullYear();
@@ -231,9 +238,45 @@ export function DashboardCharts() {
         { name: 'Written Off', value: totalFaulted, color: '#ef4444' }
     ].filter(d => d.value > 0), [totalRealized, totalPending, totalFaulted]);
 
+    const trendData = useMemo(() => {
+        if (!income || !expenses) return [];
+
+        const data = [];
+        const today = new Date();
+
+        for (let i = 5; i >= 0; i--) {
+            const d = new Date(today.getFullYear(), today.getMonth() - i, 1);
+            const monthName = d.toLocaleString('default', { month: 'short' });
+            const year = d.getFullYear();
+            const month = d.getMonth();
+
+            const monthlyIncome = income
+                .filter(item => {
+                    const itemDate = new Date(item.date);
+                    return itemDate.getFullYear() === year && itemDate.getMonth() === month;
+                })
+                .reduce((sum, item) => sum + item.amount, 0);
+
+            const monthlyExpenses = expenses
+                .filter(item => {
+                    const itemDate = new Date(item.date);
+                    return itemDate.getFullYear() === year && itemDate.getMonth() === month;
+                })
+                .reduce((sum, item) => sum + item.amount, 0);
+
+            data.push({
+                name: monthName,
+                income: monthlyIncome,
+                expenses: monthlyExpenses,
+            });
+        }
+
+        return data;
+    }, [income, expenses]);
+
     return (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 my-6">
-            <Card className="lg:col-span-2 rounded-xl shadow-sm bg-slate-800/50 border border-slate-700 p-4">
+        <div className="space-y-6 my-6">
+            <Card className="rounded-xl shadow-sm bg-slate-800/50 border border-slate-700 p-4">
                 <CardHeader>
                     <CardTitle>Gig Pipeline (All-Time)</CardTitle>
                 </CardHeader>
@@ -317,16 +360,36 @@ export function DashboardCharts() {
                 </CardContent>
             </Card>
 
-            <Card className="rounded-xl shadow-sm bg-slate-800/50 border border-slate-700 p-4">
-                <CardHeader>
-                    <CardTitle>Expense Breakdown ({monthName})</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <ExpenseBreakdownChart monthFilter={isCurrentMonth} monthName={monthName} />
-                </CardContent>
-            </Card>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <Card className="rounded-xl shadow-sm bg-slate-800/50 border border-slate-700 p-6">
+                    <CardHeader className="p-0 mb-6">
+                        <CardTitle>Expense Breakdown ({monthName})</CardTitle>
+                    </CardHeader>
+                    <CardContent className="p-0">
+                        <ExpenseBreakdownChart monthFilter={isCurrentMonth} monthName={monthName} />
+                    </CardContent>
+                </Card>
+                <Card className="rounded-xl shadow-sm bg-slate-800/50 border border-slate-700 p-6">
+                    <CardHeader className="p-0 mb-6">
+                        <CardTitle>Income vs Expenses (6 Months)</CardTitle>
+                    </CardHeader>
+                    <CardContent className="p-0">
+                        <ResponsiveContainer width="100%" height={250}>
+                            <BarChart data={trendData}>
+                                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
+                                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#94a3b8', fontSize: 12 }} />
+                                <YAxis tickFormatter={formatYAxis} tick={{ fill: '#64748b', fontSize: 11 }} axisLine={false} tickLine={false} width={45} />
+                                <Tooltip formatter={(value: number) => `UGX ${value.toLocaleString('en-UG')}`} contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', color: '#fff' }} itemStyle={{ color: '#fff' }} />
+                                <Legend align="right" verticalAlign="top" iconType="circle" wrapperStyle={{ paddingBottom: '20px' }} />
+                                <Bar dataKey="income" name="Income" fill="#3b82f6" radius={[4, 4, 0, 0]} />
+                                <Bar dataKey="expenses" name="Expenses" fill="#ef4444" radius={[4, 4, 0, 0]} />
+                            </BarChart>
+                        </ResponsiveContainer>
+                    </CardContent>
+                </Card>
+            </div>
             
-            <Card className="lg:col-span-2 rounded-xl shadow-sm bg-slate-800/50 border border-slate-700 p-4">
+            <Card className="rounded-xl shadow-sm bg-slate-800/50 border border-slate-700 p-4">
                  <CardHeader>
                     <CardTitle>MBM Health Score ({monthName})</CardTitle>
                     <CardDescription>
