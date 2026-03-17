@@ -23,7 +23,10 @@ import {
 } from "@/components/ui/chart";
 import { createMonthFilter, getCurrentMonthName } from '@/lib/dateUtils';
 
-const formatUGX = (value: number) => `UGX ${value.toLocaleString('en-US')}`;
+const formatUGX = (value: number) => {
+    if (typeof value !== 'number') return `UGX 0`;
+    return `UGX ${value.toLocaleString('en-US')}`;
+};
 
 const CustomTooltip = ({ active, payload }: any) => {
     if (active && payload && payload.length) {
@@ -70,64 +73,6 @@ const EmptyChartState = ({ title, icon: Icon, message }: { title: string, icon: 
         <p className="text-sm">{message || 'No data available to display.'}</p>
     </div>
 );
-
-function GigPipelineChart() {
-    const { gigs } = useFinancials();
-
-    const gigPipelineData = useMemo(() => {
-        if (!gigs || gigs.length === 0) return [];
-        const realized = gigs.reduce((sum, gig) => sum + gig.amountPaid, 0);
-        const pending = gigs.reduce((sum, gig) => (!gig.isFaulted && gig.status !== 'paid' ? sum + gig.remainingBalance : sum), 0);
-        const faulted = gigs.reduce((sum, gig) => (gig.isFaulted ? sum + gig.totalFee : sum), 0);
-
-        return [
-            { name: 'Realized', value: realized, fill: 'hsl(var(--chart-2))' },
-            { name: 'Pending', value: pending, fill: 'hsl(var(--chart-4))' },
-            { name: 'Faulted', value: faulted, fill: 'hsl(var(--chart-5))' },
-        ].filter(item => item.value > 0);
-    }, [gigs]);
-
-    const totalValue = useMemo(() => gigPipelineData.reduce((acc, curr) => acc + curr.value, 0), [gigPipelineData]);
-
-    const chartConfig = {
-        realized: { label: "Realized", color: "hsl(var(--chart-2))" },
-        pending: { label: "Pending", color: "hsl(var(--chart-4))" },
-        faulted: { label: "Faulted", color: "hsl(var(--chart-5))" },
-    }
-
-    if (gigPipelineData.length === 0) {
-        return <EmptyChartState title="Gig Pipeline" icon={GitCommit} message="No gig data yet. Log a gig to see your pipeline." />;
-    }
-
-    return (
-        <ChartContainer config={chartConfig} className="relative min-h-[250px]">
-            <ResponsiveContainer width="100%" height={250}>
-                <PieChart>
-                    <Tooltip content={<CustomTooltip />} />
-                    <Pie data={gigPipelineData} dataKey="value" nameKey="name" innerRadius={60} strokeWidth={5}>
-                        {gigPipelineData.map((entry) => (
-                            <Cell key={`cell-${entry.name}`} fill={entry.fill} />
-                        ))}
-                    </Pie>
-                     <Legend content={({ payload }) => (
-                        <div className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs mt-2">
-                            {payload?.map((entry, index) => (
-                                <div key={`item-${index}`} className="flex items-center gap-1.5">
-                                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: entry.color }} />
-                                    <span>{entry.value}</span>
-                                </div>
-                            ))}
-                        </div>
-                    )} />
-                </PieChart>
-            </ResponsiveContainer>
-             <div className="absolute text-center" style={{top: '45%', left: '50%', transform: 'translate(-50%, -50%)'}}>
-                <p className="text-xs text-muted-foreground">Total Pipeline</p>
-                <p className="text-lg font-bold">{formatUGX(totalValue)}</p>
-            </div>
-        </ChartContainer>
-    );
-}
 
 function ExpenseBreakdownChart({ monthFilter, monthName }: { monthFilter: (isoDate: string) => boolean, monthName: string }) {
     const { expenses } = useFinancials();
@@ -228,20 +173,147 @@ function MBMHealthChart({ monthFilter, monthName }: { monthFilter: (isoDate: str
 }
 
 export function DashboardCharts() {
+    const { gigs } = useFinancials();
     const now = new Date();
     const currentMonth = now.getMonth();
     const currentYear = now.getFullYear();
     const isCurrentMonth = useMemo(() => createMonthFilter(currentMonth, currentYear), [currentMonth, currentYear]);
     const monthName = useMemo(() => getCurrentMonthName(), []);
 
+    const {
+        totalRealized,
+        totalPending,
+        totalFaulted,
+        collectionRate,
+        hasGigData,
+        activeReceivables,
+    } = useMemo(() => {
+        if (!gigs || gigs.length === 0) {
+            return {
+                totalRealized: 0,
+                totalPending: 0,
+                totalFaulted: 0,
+                collectionRate: 0,
+                hasGigData: false,
+                activeReceivables: [],
+            };
+        }
+
+        const totalRealized = gigs.reduce((sum, gig) => sum + gig.amountPaid, 0);
+        const totalPending = gigs.filter(g => !g.isFaulted && g.status !== 'paid').reduce((sum, g) => sum + g.remainingBalance, 0);
+        const totalFaulted = gigs.filter(g => g.isFaulted).reduce((sum, g) => sum + g.totalFee, 0);
+        const totalBilled = totalRealized + totalPending + totalFaulted;
+        const collectionRate = totalBilled > 0 ? Math.round((totalRealized / totalBilled) * 100) : 0;
+        const hasGigData = totalBilled > 0;
+
+        const activeReceivables = gigs
+            .filter(g => !g.isFaulted && g.remainingBalance > 0)
+            .sort((a, b) => {
+                const dateA = a.dueDate ? new Date(a.dueDate).getTime() : Infinity;
+                const dateB = b.dueDate ? new Date(b.dueDate).getTime() : Infinity;
+                return dateA - dateB;
+            })
+            .slice(0, 4);
+
+        return {
+            totalRealized,
+            totalPending,
+            totalFaulted,
+            collectionRate,
+            hasGigData,
+            activeReceivables,
+        };
+    }, [gigs]);
+
+    const collectionChartData = useMemo(() => [
+        { name: 'Realized', value: totalRealized, color: '#10b981' },
+        { name: 'Pending', value: totalPending, color: '#f59e0b' },
+        { name: 'Written Off', value: totalFaulted, color: '#ef4444' }
+    ].filter(d => d.value > 0), [totalRealized, totalPending, totalFaulted]);
+
     return (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 my-6">
-            <Card className="rounded-xl shadow-sm bg-slate-800/50 border border-slate-700 p-4">
+            <Card className="lg:col-span-2 rounded-xl shadow-sm bg-slate-800/50 border border-slate-700 p-4">
                 <CardHeader>
                     <CardTitle>Gig Pipeline (All-Time)</CardTitle>
                 </CardHeader>
                 <CardContent>
-                    <GigPipelineChart />
+                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-center">
+                        <div>
+                            <h4 className="text-sm text-slate-400 mb-4">Collection Health</h4>
+                            {!hasGigData ? (
+                                <div className="h-[200px] flex flex-col items-center justify-center text-slate-500 text-sm">
+                                    <GitCommit className="h-10 w-10 mb-2" />
+                                    <p>No gig data yet.</p>
+                                    <p>Log your first gig to see pipeline health.</p>
+                                </div>
+                            ) : (
+                            <>
+                                <div className="relative">
+                                    <ResponsiveContainer width="100%" height={200}>
+                                        <PieChart>
+                                            <Pie
+                                                data={collectionChartData}
+                                                dataKey="value"
+                                                nameKey="name"
+                                                cx="50%"
+                                                cy="50%"
+                                                innerRadius={60}
+                                                outerRadius={80}
+                                                paddingAngle={2}
+                                            >
+                                                {collectionChartData.map((entry, index) => (
+                                                <Cell key={`cell-${index}`} fill={entry.color} stroke={entry.color} />
+                                                ))}
+                                            </Pie>
+                                        </PieChart>
+                                    </ResponsiveContainer>
+                                    <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                                        <span className="text-2xl font-bold text-white">{collectionRate}%</span>
+                                        <span className="text-xs text-slate-400">collected</span>
+                                    </div>
+                                </div>
+                                <div className="flex justify-center items-center gap-4 mt-4 text-xs">
+                                {collectionChartData.map(item => (
+                                    <div key={item.name} className="flex items-center gap-2">
+                                        <span className="w-2 h-2 rounded-full" style={{ backgroundColor: item.color }} />
+                                        <div>
+                                            <p className="text-slate-400">{item.name}</p>
+                                            <p className="font-semibold text-white">{formatUGX(item.value)}</p>
+                                        </div>
+                                    </div>
+                                ))}
+                                </div>
+                            </>
+                            )}
+                        </div>
+                        <div>
+                            <h4 className="text-sm text-slate-400 mb-4">Active Receivables</h4>
+                            {activeReceivables.length > 0 ? (
+                                <div className="space-y-2">
+                                    {activeReceivables.map(gig => {
+                                        const isOverdue = gig.dueDate && new Date(gig.dueDate) < new Date();
+                                        return (
+                                            <div key={gig.id} className={`flex justify-between items-center py-2 border-b border-slate-800 last:border-0 ${isOverdue ? 'border-l-2 border-l-red-500 pl-2' : ''}`}>
+                                            <div>
+                                                <p className="text-white font-medium text-sm flex items-center">
+                                                    {gig.clientName}
+                                                    {isOverdue && <span className="ml-2 text-xs text-red-400 font-medium">OVERDUE</span>}
+                                                </p>
+                                                {gig.description && <p className="text-xs text-slate-500">{gig.description}</p>}
+                                            </div>
+                                            <p className="text-sm text-amber-400 font-medium whitespace-nowrap">{formatUGX(gig.remainingBalance)}</p>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            ) : (
+                                <div className="flex items-center justify-center h-full text-emerald-500 text-sm">
+                                    All invoices settled ✓
+                                </div>
+                            )}
+                        </div>
+                    </div>
                 </CardContent>
             </Card>
 
