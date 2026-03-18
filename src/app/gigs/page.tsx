@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, Suspense, useCallback } from 'react';
 import dynamic from 'next/dynamic';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { format } from 'date-fns';
 import { useAuthContext } from '@/contexts/AuthContext';
@@ -33,6 +33,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { SearchSortBar } from '@/components/ui/SearchSortBar';
 
 const PrintableStatement = dynamic(() => import('@/components/gigs/PrintableStatement'), { ssr: false });
 
@@ -41,20 +42,33 @@ const formatUGX = (amount: number) => {
     return `UGX ${amount.toLocaleString('en-US')}`;
 };
 
-type IndividualGigFilter = 'all' | 'active' | 'paid' | 'faulted';
+type GigStatusFilter = 'all' | 'active' | 'paid' | 'faulted';
 
 function GigManagementPageContents() {
     const { user, isLoading } = useAuthContext();
-    const router = useRouter();
-    const searchParams = useSearchParams();
     const { gigs, toggleGigFaultStatus, isLoadingFinancials, recordGigPayment, updateGig, deleteGig, updateGigPayment, deleteGigPayment } = useFinancials();
     const { settings, isLoading: isLoadingSettings } = useSettings();
     const { toast } = useToast();
     const [togglingId, setTogglingId] = useState<string | null>(null);
 
-    // View State
+    // URL State
+    const searchParams = useSearchParams();
+    const router = useRouter();
+    const pathname = usePathname();
     const view = searchParams.get('view') || 'individual';
-    const [individualFilter, setIndividualFilter] = useState<IndividualGigFilter>('all');
+    const searchQuery = searchParams.get('q') || '';
+    const currentSort = searchParams.get('sort') || 'due-desc';
+    const currentStatus = (searchParams.get('status') as GigStatusFilter) || 'all';
+
+    const updateParams = useCallback((key: string, value: string) => {
+        const params = new URLSearchParams(searchParams.toString());
+        if (value && value !== 'all') {
+            params.set(key, value);
+        } else {
+            params.delete(key);
+        }
+        router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+    }, [pathname, router, searchParams]);
     
     // Payment Modal State
     const [activePaymentGigId, setActivePaymentGigId] = useState<string | null>(null);
@@ -251,19 +265,58 @@ function GigManagementPageContents() {
         }
     };
     
-    const filteredIndividualGigs = useMemo(() => {
-        if (individualFilter === 'all') return gigs;
-        if (individualFilter === 'active') return gigs.filter(g => g.status === 'pending' || g.status === 'partial');
-        return gigs.filter(g => g.status === individualFilter);
-    }, [gigs, individualFilter]);
+    const processedGigs = useMemo(() => {
+        let filtered = [...gigs];
+
+        // Search
+        if (searchQuery) {
+            const lowercasedQuery = searchQuery.toLowerCase();
+            filtered = filtered.filter(gig => 
+                (gig.clientName?.toLowerCase().includes(lowercasedQuery)) ||
+                (gig.description?.toLowerCase().includes(lowercasedQuery)) ||
+                (gig.invoiceNumber?.toLowerCase().includes(lowercasedQuery)) ||
+                (gig.totalFee.toString().includes(lowercasedQuery))
+            );
+        }
+
+        // Filter by Status
+        if (currentStatus === 'active') {
+            filtered = filtered.filter(gig => !gig.isFaulted && (gig.status === 'pending' || gig.status === 'partial'));
+        } else if (currentStatus === 'paid') {
+            filtered = filtered.filter(gig => gig.status === 'paid');
+        } else if (currentStatus === 'faulted') {
+            filtered = filtered.filter(gig => gig.isFaulted === true);
+        }
+
+        // Sort
+        filtered.sort((a, b) => {
+            switch(currentSort) {
+                case 'date-asc':
+                    return new Date(a.createdAt || '9999').getTime() - new Date(b.createdAt || '9999').getTime();
+                case 'due-asc':
+                    return new Date(a.dueDate || '9999').getTime() - new Date(b.dueDate || '9999').getTime();
+                case 'due-desc':
+                    return new Date(b.dueDate || '0').getTime() - new Date(a.dueDate || '0').getTime();
+                case 'amount-desc':
+                    return b.totalFee - a.totalFee;
+                case 'amount-asc':
+                    return a.totalFee - b.totalFee;
+                case 'date-desc':
+                default:
+                    return new Date(b.createdAt || '0').getTime() - new Date(a.createdAt || '0').getTime();
+            }
+        });
+
+        return filtered;
+    }, [gigs, searchQuery, currentSort, currentStatus]);
     
-    const pipelineValue = useMemo(() => filteredIndividualGigs.reduce((sum, g) => sum + g.totalFee, 0), [filteredIndividualGigs]);
+    const pipelineValue = useMemo(() => processedGigs.reduce((sum, g) => sum + g.totalFee, 0), [processedGigs]);
 
     const clientData = useMemo(() => {
         if (view !== 'client') return [];
         const clients: { [key: string]: { gigs: Gig[], totalBilled: number, totalPaid: number, totalOutstanding: number, totalFaulted: number } } = {};
 
-        gigs.filter(g => g.clientName).forEach(gig => {
+        processedGigs.filter(g => g.clientName).forEach(gig => {
             if (!clients[gig.clientName]) {
                 clients[gig.clientName] = { gigs: [], totalBilled: 0, totalPaid: 0, totalOutstanding: 0, totalFaulted: 0 };
             }
@@ -285,7 +338,7 @@ function GigManagementPageContents() {
                 gigs: data.gigs.sort((a, b) => new Date(a.createdAt || a.dueDate).getTime() - new Date(b.createdAt || b.dueDate).getTime()),
             }))
             .sort((a, b) => a.clientName.localeCompare(b.clientName));
-    }, [gigs, view]);
+    }, [processedGigs, view]);
 
     if (isLoading || isLoadingFinancials || isLoadingSettings || !user) return <FullScreenLoader />;
     
@@ -300,20 +353,50 @@ function GigManagementPageContents() {
     }
     
     const activeGigForModal = activePaymentGigId ? gigs.find(g => g.id === activePaymentGigId) : null;
+    
+    const sortOptions = [
+        { label: 'Sort: Created Date (Newest)', value: 'date-desc' },
+        { label: 'Sort: Created Date (Oldest)', value: 'date-asc' },
+        { label: 'Sort: Due Date (Overdue First)', value: 'due-desc' },
+        { label: 'Sort: Due Date (Soonest)', value: 'due-asc' },
+        { label: 'Sort: Fee (High)', value: 'amount-desc' },
+        { label: 'Sort: Fee (Low)', value: 'amount-asc' },
+    ];
+    
+    const filterOptions = [
+        { label: 'All Statuses', value: 'all' },
+        { label: 'Active', value: 'active' },
+        { label: 'Paid', value: 'paid' },
+        { label: 'Written Off', value: 'faulted' },
+    ];
 
     return (
         <main className="space-y-6">
             <h1 className="text-3xl font-bold tracking-tight">Gig Management</h1>
 
             <div className="flex items-center gap-2">
-                <Button variant={view === 'individual' ? 'default' : 'outline'} onClick={() => router.replace('/gigs?view=individual')}>Individual Gigs</Button>
-                <Button variant={view === 'client' ? 'default' : 'outline'} onClick={() => router.replace('/gigs?view=client')}>Client View</Button>
+                <Button variant={view === 'individual' ? 'default' : 'outline'} onClick={() => updateParams('view', 'individual')}>Individual Gigs</Button>
+                <Button variant={view === 'client' ? 'default' : 'outline'} onClick={() => updateParams('view', 'client')}>Client View</Button>
             </div>
+
+            <SearchSortBar
+                searchValue={searchQuery}
+                onSearchChange={(val) => updateParams('q', val)}
+                sortOptions={sortOptions}
+                currentSort={currentSort}
+                onSortChange={(val) => updateParams('sort', val)}
+                filterOptions={filterOptions}
+                currentFilter={currentStatus}
+                onFilterChange={(val) => updateParams('status', val)}
+                resultCount={processedGigs.length}
+                totalCount={gigs.length}
+                placeholder="Search by client, description, or invoice number..."
+            />
             
             {view === 'client' ? (
                 clientData.length === 0 ? (
                     <div className="text-center p-8 text-slate-400 border-2 border-dashed rounded-lg">
-                        No gigs with clients logged yet. Add one from the{' '}
+                        No gigs match your criteria. Add one from the{' '}
                         <Link href="/cash-flow" className="text-primary underline">Cash Flow & Gigs</Link> page.
                     </div>
                 ) : (
@@ -391,13 +474,6 @@ function GigManagementPageContents() {
                 )
             ) : (
                 <>
-                    <div className="flex items-center gap-2">
-                        <Button variant={individualFilter === 'all' ? 'secondary' : 'outline'} onClick={() => setIndividualFilter('all')}>All</Button>
-                        <Button variant={individualFilter === 'active' ? 'secondary' : 'outline'} onClick={() => setIndividualFilter('active')}>Active</Button>
-                        <Button variant={individualFilter === 'paid' ? 'secondary' : 'outline'} onClick={() => setIndividualFilter('paid')}>Paid</Button>
-                        <Button variant={individualFilter === 'faulted' ? 'secondary' : 'outline'} onClick={() => setIndividualFilter('faulted')}>Faulted</Button>
-                    </div>
-            
                     <div className="grid gap-4 md:grid-cols-2">
                         <Card>
                             <CardHeader className="pb-2">
@@ -408,19 +484,19 @@ function GigManagementPageContents() {
                         <Card>
                             <CardHeader className="pb-2">
                                 <CardDescription>Gig Count</CardDescription>
-                                <CardTitle className="text-4xl">{filteredIndividualGigs.length}</CardTitle>
+                                <CardTitle className="text-4xl">{processedGigs.length}</CardTitle>
                             </CardHeader>
                         </Card>
                     </div>
             
-                    {filteredIndividualGigs.length === 0 ? (
+                    {processedGigs.length === 0 ? (
                         <div className="text-center p-8 text-slate-400 border-2 border-dashed rounded-lg">
                             No gigs for this status. Add a gig from the{' '}
                             <Link href="/cash-flow" className="text-primary underline">Cash Flow & Gigs</Link> page.
                         </div>
                     ) : (
                         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-                            {filteredIndividualGigs.map((gig) => (
+                            {processedGigs.map((gig) => (
                                 <Card key={gig.id} className={`flex flex-col transition-colors ${gig.isFaulted ? 'bg-muted/30 border-dashed' : ''} ${editingGigId === gig.id ? 'ring-2 ring-primary' : ''}`}>
                                     <CardHeader>
                                         {editingGigId !== gig.id && (
