@@ -1,12 +1,11 @@
 
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { format } from 'date-fns';
 import { useAuthContext } from '@/contexts/AuthContext';
 import { useFinancials } from '@/contexts/FinancialContext';
-import { useToast } from '@/hooks/use-toast';
 import { FullScreenLoader } from '@/components/shared/FullScreenLoader';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -16,9 +15,9 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Loader2, AlertCircle } from 'lucide-react';
-import { sanitizeAmount, sanitizeString } from '@/lib/sanitizers';
-import { createMonthFilter, getCurrentMonthName, isoToLocalDate } from '@/lib/dateUtils';
+import { isoToLocalDate } from '@/lib/dateUtils';
 import type { Expense, ExpenseTier } from '@/types';
+import { SearchSortBar } from '@/components/ui/SearchSortBar';
 
 const formatUGX = (amount: number) => {
     if (typeof amount !== 'number') return `UGX 0`;
@@ -27,12 +26,26 @@ const formatUGX = (amount: number) => {
 
 export default function ExpensesLedgerPage() {
     const { user, isLoading } = useAuthContext();
-    const router = useRouter();
+    const authRouter = useRouter();
     const { expenses, deleteExpense, updateExpense, isLoadingFinancials } = useFinancials();
-    const { toast } = useToast();
 
-    // View State
-    const [viewMode, setViewMode] = useState<'all' | 'month'>('month');
+    // URL State
+    const searchParams = useSearchParams();
+    const router = useRouter();
+    const pathname = usePathname();
+    const searchQuery = searchParams.get('q') || '';
+    const currentSort = searchParams.get('sort') || 'date-desc';
+    const currentTierFilter = searchParams.get('tier') || 'all';
+
+    const updateParams = useCallback((key: string, value: string) => {
+        const params = new URLSearchParams(searchParams.toString());
+        if (value && value !== 'all') {
+            params.set(key, value);
+        } else {
+            params.delete(key);
+        }
+        router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+    }, [pathname, router, searchParams]);
 
     // Edit State
     const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null);
@@ -52,9 +65,9 @@ export default function ExpensesLedgerPage() {
     
     useEffect(() => {
         if (!isLoading && !user) {
-            router.push('/');
+            authRouter.push('/');
         }
-    }, [isLoading, user, router]);
+    }, [isLoading, user, authRouter]);
 
     const handleEditClick = (entry: Expense) => {
         setEditingExpenseId(entry.id);
@@ -78,7 +91,7 @@ export default function ExpensesLedgerPage() {
         setEditError(null);
 
         try {
-            const sanitizedAmountVal = sanitizeAmount(editAmount);
+            const sanitizedAmountVal = Number(editAmount);
             if (sanitizedAmountVal <= 0) {
                 throw new Error("Amount must be a positive number.");
             }
@@ -104,31 +117,51 @@ export default function ExpensesLedgerPage() {
             await deleteExpense(id);
             setConfirmDeleteId(null);
         } catch (error: any) {
-            // Toast is handled in context
             setConfirmDeleteId(null); 
         } finally {
             setIsDeleting(false);
         }
     };
-
-    // Filtering Logic
-    const now = new Date();
-    const currentMonth = now.getMonth();
-    const currentYear = now.getFullYear();
-    const isCurrentMonth = useMemo(() => createMonthFilter(currentMonth, currentYear), [currentMonth, currentYear]);
-    const monthName = useMemo(() => getCurrentMonthName(), []);
-
-    const sortedExpenses = useMemo(() => 
-        [...expenses].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()),
-    [expenses]);
     
-    const filteredExpenses = useMemo(() => 
-        viewMode === 'month' ? sortedExpenses.filter(e => isCurrentMonth(e.date)) : sortedExpenses,
-    [viewMode, sortedExpenses, isCurrentMonth]);
+    const processedExpenses = useMemo(() => {
+        let filtered = [...expenses];
+
+        // Search
+        if (searchQuery) {
+            const lowercasedQuery = searchQuery.toLowerCase();
+            filtered = filtered.filter(exp => 
+                (exp.description?.toLowerCase().includes(lowercasedQuery)) ||
+                (exp.category.toLowerCase().includes(lowercasedQuery)) ||
+                (exp.amount.toString().includes(lowercasedQuery))
+            );
+        }
+
+        // Filter by Tier
+        if (currentTierFilter !== 'all') {
+            filtered = filtered.filter(exp => exp.tier === currentTierFilter);
+        }
+
+        // Sort
+        filtered.sort((a, b) => {
+            switch(currentSort) {
+                case 'date-asc':
+                    return new Date(a.date).getTime() - new Date(b.date).getTime();
+                case 'amount-desc':
+                    return b.amount - a.amount;
+                case 'amount-asc':
+                    return a.amount - b.amount;
+                case 'date-desc':
+                default:
+                    return new Date(b.date).getTime() - new Date(a.date).getTime();
+            }
+        });
+
+        return filtered;
+    }, [expenses, searchQuery, currentSort, currentTierFilter]);
     
     const summaryTotal = useMemo(() => 
-        filteredExpenses.reduce((sum, e) => sum + e.amount, 0), 
-    [filteredExpenses]);
+        processedExpenses.reduce((sum, e) => sum + e.amount, 0), 
+    [processedExpenses]);
 
     if (isLoading || isLoadingFinancials || !user) {
         return <FullScreenLoader />;
@@ -142,15 +175,24 @@ export default function ExpensesLedgerPage() {
             default: return 'bg-secondary text-secondary-foreground border-border';
         }
     };
+
+    const sortOptions = [
+        { label: 'Sort: Newest', value: 'date-desc' },
+        { label: 'Sort: Oldest', value: 'date-asc' },
+        { label: 'Sort: Amount (High)', value: 'amount-desc' },
+        { label: 'Sort: Amount (Low)', value: 'amount-asc' },
+    ];
+    
+    const filterOptions = [
+        { label: 'All Tiers', value: 'all' },
+        { label: 'Tier 1 (Fixed)', value: 'Tier 1 (Fixed)' },
+        { label: 'Tier 2 (Discretionary)', value: 'Tier 2 (Discretionary)' },
+        { label: 'Tier 3 (Investment/One-time)', value: 'Tier 3 (Investment/One-time)' },
+    ];
     
     return (
         <main className="space-y-6">
             <h1 className="text-3xl font-bold tracking-tight">Expenses Ledger</h1>
-
-            <div className="flex items-center gap-2">
-                <Button variant={viewMode === 'month' ? 'default' : 'outline'} onClick={() => setViewMode('month')}>This Month ({monthName})</Button>
-                <Button variant={viewMode === 'all' ? 'default' : 'outline'} onClick={() => setViewMode('all')}>All-Time</Button>
-            </div>
             
             <div className="grid gap-4 md:grid-cols-2">
                  <Card>
@@ -162,20 +204,33 @@ export default function ExpensesLedgerPage() {
                 <Card>
                     <CardHeader className="pb-2">
                         <CardDescription># of Entries</CardDescription>
-                        <CardTitle className="text-4xl">{filteredExpenses.length}</CardTitle>
+                        <CardTitle className="text-4xl">{processedExpenses.length}</CardTitle>
                     </CardHeader>
                 </Card>
             </div>
 
+            <SearchSortBar
+                searchValue={searchQuery}
+                onSearchChange={(val) => updateParams('q', val)}
+                sortOptions={sortOptions}
+                currentSort={currentSort}
+                onSortChange={(val) => updateParams('sort', val)}
+                filterOptions={filterOptions}
+                currentFilter={currentTierFilter}
+                onFilterChange={(val) => updateParams('tier', val)}
+                resultCount={processedExpenses.length}
+                totalCount={expenses.length}
+                placeholder="Search by description, category, amount..."
+            />
 
-            {filteredExpenses.length === 0 ? (
+            {processedExpenses.length === 0 ? (
                 <div className="text-center p-8 text-slate-400 border-2 border-dashed rounded-lg">
-                    No expenses logged for this period. Add one from the{' '}
+                    No expenses match your criteria. Add one from the{' '}
                     <a href="/cash-flow" className="text-primary underline">Cash Flow</a> page.
                 </div>
             ) : (
                 <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-                    {filteredExpenses.map((entry) => (
+                    {processedExpenses.map((entry) => (
                         <Card key={entry.id} className={`flex flex-col transition-colors ${editingExpenseId === entry.id ? 'ring-2 ring-primary' : ''}`}>
                             <CardHeader>
                                 {editingExpenseId !== entry.id && (
