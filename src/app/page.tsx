@@ -5,21 +5,11 @@ import { useFinancials } from '@/contexts/FinancialContext';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { TrendingUp, TrendingDown, Clock, Wallet } from 'lucide-react';
 import { useAuthContext } from '@/contexts/AuthContext';
-import { format } from 'date-fns';
 import { DashboardCharts } from '@/components/DashboardCharts';
 
 const formatUGX = (amount: number) => {
   if (typeof amount !== 'number') return `UGX 0`;
   return `UGX ${amount.toLocaleString('en-US')}`;
-};
-
-const formatDate = (iso: string) => {
-  if (!iso || typeof iso !== 'string') return '';
-  try {
-    return new Date(iso).toLocaleDateString("en-UG", { day: "numeric", month: "short", year: "numeric" });
-  } catch (e) {
-    return '';
-  }
 };
 
 interface MetricCardProps {
@@ -66,12 +56,6 @@ export default function DashboardPage() {
   const allTimeExpenses = useMemo(() => expenses?.reduce((sum, item) => sum + item.amount, 0) ?? 0, [expenses]);
   const netCashFlow = useMemo(() => allTimeIncome - allTimeExpenses, [allTimeIncome, allTimeExpenses]);
   
-  // Time-aware list of recent expenses
-  const recentExpenses = useMemo(() => expenses?.filter(e => isCurrentMonth(e.date)).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, 5) ?? [], [expenses, isCurrentMonth]);
-  
-  // All-time list of unpaid gigs
-  const unpaidGigs = useMemo(() => gigs?.filter(g => !g.isFaulted && g.status !== 'paid' && g.remainingBalance > 0) ?? [], [gigs]);
-
   if (!user) {
     return (
       <div style={{ 
@@ -109,56 +93,6 @@ export default function DashboardPage() {
       </div>
 
       <DashboardCharts />
-
-      <div className="grid gap-6 md:grid-cols-2">
-        <Card className="rounded-2xl shadow-sm">
-          <CardHeader>
-            <CardTitle>Action Required: Unpaid Gigs</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {unpaidGigs.length > 0 ? (
-              <ul className="space-y-4">
-                {unpaidGigs.map(gig => (
-                  <li key={gig.id} className="flex items-center justify-between">
-                    <div>
-                      <p className="font-semibold">{gig.clientName}</p>
-                      <p className="text-sm text-muted-foreground">
-                        {gig.description && `${gig.description} • `}Due: {formatDate(gig.dueDate)}
-                      </p>
-                    </div>
-                    <p className="font-semibold">{formatUGX(gig.remainingBalance)}</p>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm italic text-muted-foreground">All gigs paid up. Go hunt!</p>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="rounded-2xl shadow-sm">
-          <CardHeader>
-            <CardTitle>Recent Outflows (This Month)</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {recentExpenses.length > 0 ? (
-            <ul className="space-y-4">
-              {recentExpenses.map(expense => (
-                <li key={expense.id} className="flex items-center justify-between">
-                  <div>
-                    <p className="font-semibold">{expense.category}</p>
-                    <p className="text-sm text-muted-foreground">{format(new Date(expense.date), 'PPP')}</p>
-                  </div>
-                  <p className="font-semibold">{formatUGX(expense.amount)}</p>
-                </li>
-              ))}
-            </ul>
-             ) : (
-              <p className="text-sm italic text-muted-foreground">No recent expenses recorded in {monthName}.</p>
-            )}
-          </CardContent>
-        </Card>
-      </div>
     </div>
   );
 }
