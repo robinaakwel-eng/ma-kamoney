@@ -19,9 +19,9 @@ const PrintableStatement = ({ clientName, gigs, totalOutstanding, statementNotes
   let runningBalance = 0;
 
   return (
-    <div id="printable-statement-content" className="max-w-4xl mx-auto bg-white p-8 text-black font-sans">
+    <div id="printable-statement-content" style={{ background: 'white', color: 'black', width: '100%' }}>
       {/* Header */}
-      <header className="flex justify-between items-start pb-4 border-b-2 border-gray-800">
+      <header className="flex justify-between items-start pb-4 border-b-2 border-gray-800 break-inside-avoid mb-8" style={{ pageBreakInside: 'avoid' }}>
         <div>
           <h1 className="font-bold text-lg">{settings.practiceTitle}</h1>
           <p className="text-sm">{settings.userName}</p>
@@ -57,7 +57,7 @@ const PrintableStatement = ({ clientName, gigs, totalOutstanding, statementNotes
               const rowClass = isPaid ? 'text-gray-400' : gig.isFaulted ? 'text-red-400' : '';
 
               return (
-                <tr key={gig.id} className={rowClass}>
+                <tr key={gig.id} className={`break-inside-avoid border-b border-gray-300 ${rowClass}`} style={{ pageBreakInside: 'avoid' }}>
                   <td className="border border-gray-300 p-2">{new Date(gig.dueDate).toLocaleDateString('en-GB')}</td>
                   <td className="border border-gray-300 p-2">{gig.invoiceNumber || '-'}</td>
                   <td className="border border-gray-300 p-2">{gig.description || '-'}</td>
@@ -74,7 +74,7 @@ const PrintableStatement = ({ clientName, gigs, totalOutstanding, statementNotes
       </div>
 
       {/* Footer */}
-      <footer className="mt-8 flex justify-between items-end pt-4 border-t border-gray-300">
+      <footer className="break-inside-avoid mt-8 flex justify-between items-end pt-4 border-t border-gray-300" style={{ pageBreakInside: 'avoid' }}>
         <div className="text-sm w-1/2">
           <h4 className="font-bold">Notes:</h4>
           <p className="text-gray-700 whitespace-pre-wrap">{statementNotes || "Thank you for your business."}</p>

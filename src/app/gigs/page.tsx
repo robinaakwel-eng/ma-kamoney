@@ -107,6 +107,8 @@ function GigManagementPageContents() {
     // Statement Generator State
     const [statementClient, setStatementClient] = useState<{name: string, gigs: Gig[], outstanding: number} | null>(null);
     const [statementNotes, setStatementNotes] = useState("");
+    const [printOrientation, setPrintOrientation] = useState<'portrait' | 'landscape'>('portrait');
+
 
     const getLocalToday = () => isoToLocalDate(new Date().toISOString());
     const [paymentDate, setPaymentDate] = useState(getLocalToday());
@@ -168,7 +170,10 @@ function GigManagementPageContents() {
     useEffect(() => {
         const handleKeyDown = (event: KeyboardEvent) => {
             if (event.key === 'Escape') {
-                if (statementClient) setStatementClient(null);
+                if (statementClient) {
+                    setStatementClient(null);
+                    setPrintOrientation('portrait');
+                }
                 handleClosePaymentModal();
                 if(editingGigId) handleCancelEdit();
                 if(editingPaymentId) handleCancelPaymentEdit();
@@ -621,26 +626,36 @@ function GigManagementPageContents() {
             </Dialog>
 
             {statementClient && (
-              <div className="fixed inset-0 z-[9999] bg-black/80 flex flex-col print:bg-white" onClick={() => setStatementClient(null)}>
+              <div className="print-statement-wrapper fixed inset-0 z-[9999] bg-black/80 flex flex-col print:bg-white" onClick={() => { setStatementClient(null); setPrintOrientation('portrait'); }}>
+                <style>{`@media print { @page { size: A4 ${printOrientation}; margin: 15mm; } }`}</style>
                 <div 
                   className="print:hidden bg-slate-900 border-b border-slate-700 px-6 py-3 flex justify-between items-center flex-shrink-0"
                   onClick={e => e.stopPropagation()}
                 >
-                  <div>
-                    <h2 className="text-white font-bold">Statement Preview for {statementClient.name}</h2>
-                    <Textarea 
-                        placeholder="Add payment distribution notes..."
-                        value={statementNotes}
-                        onChange={e => setStatementNotes(e.target.value)}
-                        className="bg-slate-800 border-slate-600 mt-2 w-full max-w-md"
-                    />
+                  <div className="flex items-center gap-6">
+                    <div>
+                        <h2 className="text-white font-bold">Statement Preview for {statementClient.name}</h2>
+                        <Textarea 
+                            placeholder="Add payment distribution notes..."
+                            value={statementNotes}
+                            onChange={e => setStatementNotes(e.target.value)}
+                            className="bg-slate-800 border-slate-600 mt-2 w-full max-w-md"
+                        />
+                    </div>
+                    <div className="flex items-center gap-2 print:hidden">
+                        <span className="text-slate-400 text-xs hidden sm:block">Orientation:</span>
+                        <div className="flex rounded-lg overflow-hidden border border-slate-700">
+                            <button onClick={() => setPrintOrientation('portrait')} className={`px-3 py-1.5 text-xs font-medium transition-colors ${printOrientation === 'portrait' ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-400 hover:bg-slate-700'}`}>▯ Portrait</button>
+                            <button onClick={() => setPrintOrientation('landscape')} className={`px-3 py-1.5 text-xs font-medium transition-colors border-l border-slate-700 ${printOrientation === 'landscape' ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-400 hover:bg-slate-700'}`}>▭ Landscape</button>
+                        </div>
+                    </div>
                   </div>
                   <div className="flex gap-3">
                     <Button onClick={() => window.print()} className="bg-emerald-600 hover:bg-emerald-500">
                       <Printer className="w-4 h-4 mr-2" />
-                      Print / Save as PDF
+                      Print {printOrientation === 'portrait' ? '▯' : '▭'} PDF
                     </Button>
-                    <Button onClick={() => setStatementClient(null)} variant="ghost">
+                    <Button onClick={() => { setStatementClient(null); setPrintOrientation('portrait'); }} variant="ghost">
                       <X className="w-4 h-4 mr-2" />
                       Cancel
                     </Button>
