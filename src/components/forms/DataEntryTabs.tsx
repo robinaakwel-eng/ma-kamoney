@@ -7,6 +7,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Loader2 } from 'lucide-react';
 import { useAuthContext } from '@/contexts/AuthContext';
 import { useSettings } from '@/contexts/SettingsContext';
+import { useFinancials } from '@/contexts/FinancialContext';
 import { useToast } from '@/hooks/use-toast';
 import { addExpense, addIncome, addGig } from '@/lib/actions';
 import { Button } from '@/components/ui/button';
@@ -288,8 +289,14 @@ function IncomeForm() {
 function GigForm() {
     const { user } = useAuthContext();
     const { toast } = useToast();
+    const { gigs } = useFinancials();
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [submissionSuccess, setSubmissionSuccess] = useState(false);
+    
+    // Autocomplete State
+    const [clientInput, setClientInput] = useState("");
+    const [showDropdown, setShowDropdown] = useState(false);
+    const [invoiceSource, setInvoiceSource] = useState<'auto' | 'manual' | 'new'>('new');
   
     const form = useForm<z.infer<typeof gigSchema>>({
       resolver: zodResolver(gigSchema),
@@ -302,6 +309,23 @@ function GigForm() {
         status: 'pending',
       },
     });
+
+    const uniqueClients = useMemo(() => Array.from(new Set(gigs.map(g => g.clientName))).filter(Boolean).sort(), [gigs]);
+
+    const getNextInvoiceForClient = (clientName: string) => {
+        const clientGigs = gigs.filter(g => g.clientName === clientName && g.invoiceNumber);
+        if (clientGigs.length === 0) return "";
+        clientGigs.sort((a, b) => new Date(b.createdAt!).getTime() - new Date(a.createdAt!).getTime());
+        const lastInvoice = clientGigs[0].invoiceNumber || "";
+        const match = lastInvoice.match(/^(.*?)(\d+)$/);
+        if (!match) return "";
+        const prefix = match[1];
+        const numStr = match[2];
+        const nextNum = parseInt(numStr, 10) + 1;
+        return `${prefix}${String(nextNum).padStart(numStr.length, '0')}`;
+    };
+
+    const filteredClients = useMemo(() => uniqueClients.filter(c => c.toLowerCase().includes(clientInput.toLowerCase())), [uniqueClients, clientInput]);
   
     async function onSubmit(values: z.infer<typeof gigSchema>) {
       if (!user) {
@@ -325,6 +349,8 @@ function GigForm() {
             dueDate: new Date(),
             status: 'pending',
         });
+        setClientInput("");
+        setInvoiceSource('new');
         setSubmissionSuccess(true);
       } catch (error) {
         console.error(error);
@@ -341,14 +367,85 @@ function GigForm() {
                 <FormField control={form.control} name="clientName" render={({ field }) => (
                   <FormItem>
                     <FormLabel>Client Name</FormLabel>
-                    <FormControl><Input placeholder="e.g., Acme Corp" {...field} value={field.value ?? ''} /></FormControl>
+                    <div className="relative">
+                        <FormControl>
+                            <Input
+                                placeholder="Type or select a client"
+                                value={clientInput}
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    setClientInput(val);
+                                    field.onChange(val); // Update RHF
+                                    setShowDropdown(true);
+
+                                    const next = getNextInvoiceForClient(val);
+                                    if (next) {
+                                        form.setValue('invoiceNumber', next, { shouldValidate: true });
+                                        setInvoiceSource('auto');
+                                    } else if (invoiceSource === 'auto') {
+                                        form.setValue('invoiceNumber', '', { shouldValidate: true });
+                                        setInvoiceSource('new');
+                                    }
+                                }}
+                                onFocus={() => setShowDropdown(true)}
+                                onBlur={() => setTimeout(() => setShowDropdown(false), 150)}
+                                autoComplete="off"
+                            />
+                        </FormControl>
+                        {showDropdown && filteredClients.length > 0 && (
+                            <div className="absolute z-50 w-full mt-1 bg-slate-800 border border-slate-700 rounded-lg shadow-xl max-h-48 overflow-y-auto">
+                                {filteredClients.map(client => {
+                                    const nextInv = getNextInvoiceForClient(client);
+                                    return (
+                                        <button
+                                            key={client}
+                                            type="button"
+                                            onMouseDown={() => {
+                                                setClientInput(client);
+                                                form.setValue('clientName', client, { shouldValidate: true });
+                                                setShowDropdown(false);
+                                                if (nextInv) {
+                                                    form.setValue('invoiceNumber', nextInv, { shouldValidate: true });
+                                                    setInvoiceSource('auto');
+                                                }
+                                            }}
+                                            className="w-full text-left px-4 py-2.5 text-sm text-slate-200 hover:bg-slate-700 flex justify-between items-center border-b border-slate-700/50 last:border-0"
+                                        >
+                                            <span className="font-medium">{client}</span>
+                                            <span className="text-slate-500 text-xs">{nextInv ? `Next: ${nextInv}` : 'New series'}</span>
+                                        </button>
+                                    );
+                                })}
+                                {clientInput && !uniqueClients.includes(clientInput) && (
+                                     <div className="px-4 py-2.5 text-xs text-slate-500 bg-slate-900/50 border-t border-slate-700">✦ New client — you will set the first invoice number manually</div>
+                                )}
+                            </div>
+                        )}
+                    </div>
                     <FormMessage />
                   </FormItem>
                 )} />
                 <FormField control={form.control} name="invoiceNumber" render={({ field }) => (
                   <FormItem>
                     <FormLabel>Invoice Number (Optional)</FormLabel>
-                    <FormControl><Input placeholder="e.g., INV-00123" {...field} value={field.value ?? ''} /></FormControl>
+                    <div className="relative">
+                        <FormControl>
+                            <Input
+                                placeholder="e.g., INV-00123"
+                                {...field}
+                                onChange={(e) => {
+                                    field.onChange(e.target.value);
+                                    setInvoiceSource('manual');
+                                }}
+                                value={field.value ?? ''}
+                             />
+                        </FormControl>
+                        {invoiceSource === 'auto' && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-emerald-400 bg-emerald-900/50 px-2 py-0.5 rounded">Auto ✓</span>}
+                        {invoiceSource === 'manual' && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-amber-400 bg-amber-900/50 px-2 py-0.5 rounded">Custom</span>}
+                    </div>
+                    {invoiceSource === 'auto' && <p className="text-xs text-muted-foreground mt-1.5">Next invoice number for this client was auto-filled.</p>}
+                    {invoiceSource === 'manual' && <p className="text-xs text-muted-foreground mt-1.5">You are setting this invoice number manually.</p>}
+                    {invoiceSource === 'new' && <p className="text-xs text-muted-foreground mt-1.5">Enter the first invoice number for this client to start a series.</p>}
                     <FormMessage />
                   </FormItem>
                 )} />
