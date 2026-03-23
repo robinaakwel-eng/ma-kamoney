@@ -106,17 +106,48 @@ function ExpenseBreakdownChart({ monthFilter, monthName }: { monthFilter: (isoDa
     }
 
     return (
-        <ResponsiveContainer width="100%" height={250}>
-            <PieChart>
-                <Tooltip content={<CustomTooltip />} />
-                <Pie data={expenseData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label>
-                     {expenseData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.fill} />
-                    ))}
-                </Pie>
-                <Legend iconSize={10} />
-            </PieChart>
-        </ResponsiveContainer>
+        <div className="flex flex-col sm:flex-row items-center gap-6 mt-4">
+            <div className="w-full sm:w-[200px] flex-shrink-0">
+                <ResponsiveContainer width="100%" height={200}>
+                    <PieChart>
+                        <Tooltip content={<CustomTooltip />} />
+                        <Pie
+                            data={expenseData}
+                            dataKey="value"
+                            nameKey="name"
+                            cx="50%"
+                            cy="50%"
+                            innerRadius={60}
+                            outerRadius={80}
+                        >
+                            {expenseData.map((entry, index) => (
+                                <Cell key={`cell-${index}`} fill={entry.fill} />
+                            ))}
+                        </Pie>
+                    </PieChart>
+                </ResponsiveContainer>
+            </div>
+            <div className="flex flex-col gap-3 w-full flex-1">
+                {expenseData.map((entry) => (
+                    <div key={entry.name} className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                            <div
+                                className="w-3 h-3 rounded-full flex-shrink-0"
+                                style={{ backgroundColor: entry.fill }}
+                            />
+                            <span className="text-slate-300 text-sm truncate">{entry.name}</span>
+                        </div>
+                        <span className="text-white text-sm font-medium whitespace-nowrap">
+                            {entry.value >= 1000000
+                                ? (entry.value / 1000000).toFixed(1) + 'M'
+                                : entry.value >= 1000
+                                ? (entry.value / 1000).toFixed(0) + 'K'
+                                : entry.value}
+                        </span>
+                    </div>
+                ))}
+            </div>
+        </div>
     );
 }
 
