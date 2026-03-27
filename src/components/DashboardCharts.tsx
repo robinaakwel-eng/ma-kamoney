@@ -3,7 +3,8 @@
 
 import { useMemo } from 'react';
 import { useFinancials } from '@/contexts/FinancialContext';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { useSettings } from '@/contexts/SettingsContext';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { PieChart as PieIcon, BarChart3, GitCommit } from 'lucide-react';
 import {
     PieChart,
@@ -23,16 +24,11 @@ import {
     ChartContainer,
 } from "@/components/ui/chart";
 import { createMonthFilter, getCurrentMonthName } from '@/lib/dateUtils';
+import { cn } from '@/lib/utils';
 
 const formatUGX = (value: number) => {
     if (typeof value !== 'number') return `UGX 0`;
     return `UGX ${value.toLocaleString('en-US')}`;
-};
-
-const formatYAxis = (value: number) => {
-    if (value >= 1000000) return (value / 1000000).toFixed(1) + 'M';
-    if (value >= 1000) return (value / 1000).toFixed(0) + 'K';
-    return String(value);
 };
 
 const CustomTooltip = ({ active, payload }: any) => {
@@ -49,24 +45,6 @@ const CustomTooltip = ({ active, payload }: any) => {
                         </span>
                     </div>
                 </div>
-            </div>
-        );
-    }
-    return null;
-};
-
-const MBMTooltip = ({ active, payload }: any) => {
-    if (active && payload && payload.length) {
-        const total = payload.reduce((sum: number, entry: any) => sum + entry.value, 0);
-        return (
-            <div className="rounded-lg border bg-background p-2 shadow-sm text-sm">
-                <p className="font-bold mb-2">Spend Allocation: {total.toFixed(2)}% of Income</p>
-                {payload.slice().reverse().map((entry: any) => (
-                     <div key={entry.dataKey} style={{ color: entry.color }} className="flex justify-between">
-                         <span>{entry.name}:</span>
-                         <span>{entry.value.toFixed(2)}%</span>
-                     </div>
-                ))}
             </div>
         );
     }
@@ -151,67 +129,15 @@ function ExpenseBreakdownChart({ monthFilter, monthName }: { monthFilter: (isoDa
     );
 }
 
-function MBMHealthChart({ monthFilter, monthName }: { monthFilter: (isoDate: string) => boolean, monthName: string }) {
-    const { income, expenses } = useFinancials();
-
-    const { monthlyIncomeTotal, tier1Total, tier2Total, tier3Total } = useMemo(() => {
-        const monthlyIncomeTotal = income
-            .filter(i => monthFilter(i.date))
-            .reduce((sum, item) => sum + item.amount, 0);
-
-        const monthlyExpenses = expenses.filter(e => monthFilter(e.date));
-        
-        let t1 = 0, t2 = 0, t3 = 0;
-        for (const expense of monthlyExpenses) {
-            if (expense.tier === 'Tier 1 (Fixed)') t1 += expense.amount;
-            else if (expense.tier === 'Tier 2 (Discretionary)') t2 += expense.amount;
-            else if (expense.tier === 'Tier 3 (Investment/One-time)') t3 += expense.amount;
-        }
-
-        return { monthlyIncomeTotal, tier1Total: t1, tier2Total: t2, tier3Total: t3 };
-    }, [income, expenses, monthFilter]);
-
-    const data = useMemo(() => {
-        if (monthlyIncomeTotal === 0) return [];
-
-        const fixed = (tier1Total / monthlyIncomeTotal) * 100;
-        const discretionary = (tier2Total / monthlyIncomeTotal) * 100;
-        const investment = (tier3Total / monthlyIncomeTotal) * 100;
-        const unspent = Math.max(0, 100 - fixed - discretionary - investment);
-        
-        return [{
-            name: 'Income Allocation',
-            "Fixed (Body)": fixed,
-            "Expendable": discretionary,
-            "Investment (Future)": investment,
-            "Buffer (Mind)": unspent,
-        }];
-    }, [monthlyIncomeTotal, tier1Total, tier2Total, tier3Total]);
-    
-    if (monthlyIncomeTotal === 0) {
-        return <EmptyChartState title="MBM Health Score" icon={BarChart3} message={`No income recorded in ${monthName} to calculate score.`} />;
-    }
-
-    return (
-         <ResponsiveContainer width="100%" height={150}>
-            <BarChart layout="vertical" data={data} stackOffset="expand">
-                <XAxis type="number" hide domain={[0, 100]} />
-                <YAxis type="category" dataKey="name" hide />
-                <Tooltip content={<MBMTooltip />} cursor={{ fill: 'rgba(255, 255, 255, 0.1)' }} />
-                <Bar dataKey="Fixed (Body)" stackId="a" fill="hsl(var(--chart-1))" />
-                <Bar dataKey="Expendable" stackId="a" fill="hsl(var(--chart-3))" />
-                <Bar dataKey="Investment (Future)" stackId="a" fill="hsl(var(--chart-2))" />
-                <Bar dataKey="Buffer (Mind)" stackId="a" fill="hsl(var(--muted))" />
-                <ReferenceLine x={50} stroke="hsl(var(--primary))" strokeOpacity={0.5} strokeDasharray="3 3" />
-                <ReferenceLine x={70} stroke="hsl(var(--primary))" strokeOpacity={0.5} strokeDasharray="3 3" />
-                <ReferenceLine x={85} stroke="hsl(var(--primary))" strokeOpacity={0.5} strokeDasharray="3 3" />
-            </BarChart>
-        </ResponsiveContainer>
-    )
-}
+const formatYAxis = (value: number) => {
+    if (value >= 1000000) return (value / 1000000).toFixed(1) + 'M';
+    if (value >= 1000) return (value / 1000).toFixed(0) + 'K';
+    return String(value);
+};
 
 export function DashboardCharts() {
     const { gigs, income, expenses } = useFinancials();
+    const { settings, isLoading: isLoadingSettings } = useSettings();
     const now = new Date();
     const currentMonth = now.getMonth();
     const currentYear = now.getFullYear();
@@ -304,6 +230,108 @@ export function DashboardCharts() {
 
         return data;
     }, [income, expenses]);
+
+    const mbmMetrics = useMemo(() => {
+        if (isLoadingSettings || !settings) {
+            return { monthIncome: 0, rows: [], targetsHit: 0 };
+        }
+
+        const targets = settings.mbmTargets ?? { fixed: 50, investments: 20, buffer: 15, expendable: 15 };
+
+        const monthIncome = income
+            .filter(i => isCurrentMonth(i.date))
+            .reduce((sum, item) => sum + item.amount, 0);
+
+        if (monthIncome === 0) {
+             return { monthIncome: 0, rows: [], targetsHit: 0 };
+        }
+
+        const monthlyExpenses = expenses.filter(e => isCurrentMonth(e.date));
+
+        const tier1Spent = monthlyExpenses.filter(e => e.tier === 'Tier 1 (Fixed)').reduce((s, e) => s + e.amount, 0);
+        const tier2Spent = monthlyExpenses.filter(e => e.tier === 'Tier 2 (Discretionary)').reduce((s, e) => s + e.amount, 0);
+        const tier3Spent = monthlyExpenses.filter(e => e.tier === 'Tier 3 (Investment/One-time)').reduce((s, e) => s + e.amount, 0);
+
+        const bufferAmount = Math.max(0, monthIncome - tier1Spent - tier2Spent - tier3Spent);
+
+        const fixedTargetAmount = monthIncome * (targets.fixed / 100);
+        const investTargetAmount = monthIncome * (targets.investments / 100);
+        const bufferTargetAmount = monthIncome * (targets.buffer / 100);
+        const expendTargetAmount = monthIncome * (targets.expendable / 100);
+
+        const toFillPct = (spent: number, target: number) => {
+            return target > 0 ? Math.min((spent / target) * 100, 100) : 0;
+        };
+
+        const toIncomePct = (amount: number) => {
+            return monthIncome > 0 ? Math.round((amount / monthIncome) * 100) : 0;
+        };
+        
+        const fmt = (n: number) => {
+            if (n >= 1000000) return (n / 1000000).toFixed(1) + 'M';
+            if (n >= 1000) return (n / 1000).toFixed(0) + 'K';
+            return n.toLocaleString('en-UG');
+        };
+
+        const rows = [
+            {
+                label: 'Fixed (Body)',
+                spent: tier1Spent,
+                target: fixedTargetAmount,
+                targetPct: targets.fixed,
+                actualPct: toIncomePct(tier1Spent),
+                fillPct: toFillPct(tier1Spent, fixedTargetAmount),
+                spentFmt: fmt(tier1Spent),
+                targetFmt: fmt(fixedTargetAmount),
+                isGood: tier1Spent <= fixedTargetAmount,
+                rule: '≤',
+                color: '#3b82f6',
+            },
+            {
+                label: 'Investments (Future)',
+                spent: tier3Spent,
+                target: investTargetAmount,
+                targetPct: targets.investments,
+                actualPct: toIncomePct(tier3Spent),
+                fillPct: toFillPct(tier3Spent, investTargetAmount),
+                spentFmt: fmt(tier3Spent),
+                targetFmt: fmt(investTargetAmount),
+                isGood: tier3Spent >= investTargetAmount,
+                rule: '≥',
+                color: '#a855f7',
+            },
+            {
+                label: 'Buffer/Savings (Mind)',
+                spent: bufferAmount,
+                target: bufferTargetAmount,
+                targetPct: targets.buffer,
+                actualPct: toIncomePct(bufferAmount),
+                fillPct: toFillPct(bufferAmount, bufferTargetAmount),
+                spentFmt: fmt(bufferAmount),
+                targetFmt: fmt(bufferTargetAmount),
+                isGood: bufferAmount >= bufferTargetAmount,
+                rule: '≥',
+                color: '#10b981',
+            },
+            {
+                label: 'Expendable',
+                spent: tier2Spent,
+                target: expendTargetAmount,
+                targetPct: targets.expendable,
+                actualPct: toIncomePct(tier2Spent),
+                fillPct: toFillPct(tier2Spent, expendTargetAmount),
+                spentFmt: fmt(tier2Spent),
+                targetFmt: fmt(expendTargetAmount),
+                isGood: tier2Spent <= expendTargetAmount,
+                rule: '≤',
+                color: '#f59e0b',
+            },
+        ];
+        
+        const targetsHit = rows.filter(r => r.isGood).length;
+
+        return { monthIncome, rows, targetsHit };
+    }, [income, expenses, settings, isCurrentMonth, isLoadingSettings]);
 
     return (
         <div className="space-y-6 my-6">
@@ -428,8 +456,63 @@ export function DashboardCharts() {
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
-                    <MBMHealthChart monthFilter={isCurrentMonth} monthName={monthName} />
+                    {isLoadingSettings ? (
+                        <p>Loading settings...</p>
+                    ) : mbmMetrics.monthIncome === 0 ? (
+                        <p className="text-slate-500 text-sm mt-4 italic">No income logged this month to calculate MBM score.</p>
+                    ) : (
+                        <div className="flex flex-col gap-5 mt-4">
+                            {mbmMetrics.rows.map((row) => (
+                                <div key={row.label} className="flex flex-col gap-2">
+                                    {/* Header Row */}
+                                    <div className="flex justify-between items-center text-xs">
+                                        <div className="flex items-center gap-2">
+                                            <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: row.color }} />
+                                            <span className="text-slate-200 text-sm font-medium">{row.label}</span>
+                                            <span className={row.isGood ? 'text-emerald-400' : 'text-red-400'}>
+                                                {row.isGood ? '✓' : '✗'}
+                                            </span>
+                                        </div>
+                                        <div className="font-mono">
+                                            <span className={row.isGood ? 'text-white' : 'text-red-400'}>
+                                                UGX {row.spentFmt}
+                                            </span>
+                                            <span className="text-slate-500"> / {row.targetPct}% (UGX {row.targetFmt})</span>
+                                        </div>
+                                    </div>
+                                    {/* Progress Bar */}
+                                    <div className="relative w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+                                        <div 
+                                            className="h-full rounded-full transition-all duration-700 ease-out"
+                                            style={{ 
+                                                width: `${row.fillPct}%`, 
+                                                background: row.isGood ? row.color : '#ef4444' 
+                                            }} 
+                                        />
+                                    </div>
+                                    {/* Footer Row */}
+                                    <div className="flex justify-between items-center text-xs text-slate-600">
+                                        <span>{row.actualPct}% of income</span>
+                                        <span>Target: {row.rule}{row.targetPct}%</span>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
                 </CardContent>
+                {mbmMetrics.monthIncome > 0 && (
+                    <CardFooter className="flex-col items-stretch pt-4 mt-4 border-t border-slate-800">
+                        <div className="flex justify-between items-center">
+                            <span className="text-sm text-slate-400">MBM Compliance &mdash; {monthName}</span>
+                            <span className={cn(
+                                "font-bold",
+                                mbmMetrics.targetsHit === 4 ? 'text-emerald-400' : mbmMetrics.targetsHit >= 2 ? 'text-amber-400' : 'text-red-400'
+                            )}>
+                                {mbmMetrics.targetsHit}/4 Targets Hit
+                            </span>
+                        </div>
+                    </CardFooter>
+                )}
             </Card>
         </div>
     );
