@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { format } from 'date-fns';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Banknote } from 'lucide-react';
 import type { Gig } from '@/types';
 
 interface ClientProfile {
@@ -21,6 +22,8 @@ interface ClientProfile {
 interface ClientCardProps {
   client: ClientProfile;
   onViewProfile: () => void;
+  onAllocate: () => void;
+  creditBalance?: number;
 }
 
 const formatUGX = (amount: number) => `UGX ${amount.toLocaleString('en-UG')}`;
@@ -32,7 +35,7 @@ const StatBox = ({ label, value, color }: { label: string; value: number; color?
   </div>
 );
 
-export function ClientCard({ client, onViewProfile }: ClientCardProps) {
+export function ClientCard({ client, onViewProfile, onAllocate, creditBalance }: ClientCardProps) {
   const {
     clientName,
     outstandingBalance,
@@ -45,6 +48,7 @@ export function ClientCard({ client, onViewProfile }: ClientCardProps) {
   } = client;
 
   const totalGigs = clearedGigs + activeGigs + faultedGigs;
+  const hasCredit = creditBalance && creditBalance > 0;
 
   return (
     <div className="bg-slate-900/50 border border-slate-700 rounded-xl p-5 flex flex-col gap-4">
@@ -94,9 +98,21 @@ export function ClientCard({ client, onViewProfile }: ClientCardProps) {
 
       {/* Footer Action */}
       <div className="mt-auto pt-4">
-        <Button onClick={onViewProfile} variant="outline" className="w-full">
-          View Profile & History
-        </Button>
+        {hasCredit && (
+          <div className="flex justify-between text-xs mb-3 pt-2 border-t border-slate-800">
+            <span className="text-blue-400">Credit Balance</span>
+            <span className="text-blue-400 font-medium">{formatUGX(creditBalance!)}</span>
+          </div>
+        )}
+        <div className="flex items-center gap-3">
+          <Button onClick={onViewProfile} variant="outline" className="flex-1">
+            View Profile
+          </Button>
+          <Button onClick={onAllocate} variant="default" className="flex-1 bg-emerald-600 hover:bg-emerald-500">
+            <Banknote className="mr-2 h-4 w-4" />
+            Pay
+          </Button>
+        </div>
       </div>
     </div>
   );

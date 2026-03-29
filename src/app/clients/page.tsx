@@ -9,17 +9,22 @@ import { useSettings } from '@/contexts/SettingsContext';
 import { FullScreenLoader } from '@/components/shared/FullScreenLoader';
 import { SearchSortBar } from '@/components/ui/SearchSortBar';
 import { ClientCard } from '@/components/clients/ClientCard';
-import { X, FileText, Printer, BadgePercent } from 'lucide-react';
+import { X, FileText, Printer, BadgePercent, Banknote, AlertCircle, Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
+import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 import { Progress } from '@/components/ui/progress';
 import { format } from 'date-fns';
+import { getLocalToday } from '@/lib/dateUtils';
 import type { Gig } from '@/types';
 
 const PrintableStatement = dynamic(() => import('@/components/gigs/PrintableStatement'), { ssr: false });
 
 const formatUGX = (amount: number) => `UGX ${amount.toLocaleString('en-UG')}`;
+const sanitizeAmount = (v: unknown) => { const n = Number(v); return isFinite(n) ? n : 0; };
 
 interface ClientProfile {
   clientName: string;
@@ -36,7 +41,7 @@ interface ClientProfile {
 function ClientsPageContents() {
   const { user, isLoading } = useAuthContext();
   const authRouter = useRouter();
-  const { gigs, isLoadingFinancials } = useFinancials();
+  const { gigs, isLoadingFinancials, clientCredits, allocateClientPayment } = useFinancials();
   const { settings, isLoading: isLoadingSettings } = useSettings();
 
   // URL State
@@ -53,28 +58,35 @@ function ClientsPageContents() {
     router.replace(`${pathname}?${params.toString()}`, { scroll: false });
   }, [pathname, router, searchParams]);
 
-  // Modal State
+  // Profile Modal State
   const [selectedClient, setSelectedClient] = useState<string | null>(null);
+  
+  // Statement Modal State
   const [statementClient, setStatementClient] = useState<any>(null);
   const [statementNotes, setStatementNotes] = useState('');
   const [printOrientation, setPrintOrientation] = useState<'portrait' | 'landscape'>('portrait');
   
-  useEffect(() => {
-    if (!isLoading && !user) {
-      authRouter.push('/');
-    }
-  }, [isLoading, user, authRouter]);
+  // Allocation Modal State
+  const [allocatingClient, setAllocatingClient] = useState<string | null>(null);
+  const [totalReceived, setTotalReceived] = useState('');
+  const [paymentDate, setPaymentDate] = useState(getLocalToday());
+  const [paymentNote, setPaymentNote] = useState('');
+  const [allocations, setAllocations] = useState<Record<string, string>>({});
+  const [isAllocating, setIsAllocating] = useState(false);
+  const [allocationError, setAllocationError] = useState('');
 
+  // Close modals on ESC
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setSelectedClient(null);
-        setStatementClient(null);
+        if (selectedClient) setSelectedClient(null);
+        if (statementClient) { setStatementClient(null); setPrintOrientation('portrait'); }
+        if (allocatingClient && !isAllocating) setAllocatingClient(null);
       }
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [selectedClient, statementClient, allocatingClient, isAllocating]);
 
   const clientProfiles = useMemo(() => {
     if (!gigs) return [];
@@ -141,9 +153,69 @@ function ClientsPageContents() {
     return profiles;
   }, [gigs, searchQuery, currentSort]);
 
+  // Derived state for Profile Modal
   const activeProfile = useMemo(() => {
     return clientProfiles.find(c => c.clientName === selectedClient);
   }, [clientProfiles, selectedClient]);
+
+  // Derived state for Allocation Modal
+  const allocatingProfile = useMemo(() => clientProfiles.find(p => p.clientName === allocatingClient), [clientProfiles, allocatingClient]);
+  const outstandingGigs = useMemo(() => (allocatingProfile?.gigs ?? []).filter(g => !g.isFaulted && g.status !== 'paid').sort((a, b) => new Date(a.createdAt!).getTime() - new Date(b.createdAt!).getTime()), [allocatingProfile]);
+  const safeTotal = sanitizeAmount(totalReceived);
+  const existingCredit = clientCredits[allocatingClient ?? ''] ?? 0;
+  const availableTotal = safeTotal + existingCredit;
+  const totalAllocated = useMemo(() => Object.values(allocations).reduce((s, v) => s + sanitizeAmount(v), 0), [allocations]);
+  const remainder = availableTotal - totalAllocated;
+
+  const autoAllocate = useCallback(() => {
+    if (availableTotal <= 0) return;
+    let remaining = availableTotal;
+    const newAlloc: Record<string, string> = {};
+    for (const gig of outstandingGigs) {
+        if (remaining <= 0) break;
+        const apply = Math.min(remaining, gig.remainingBalance);
+        if (apply > 0) {
+            newAlloc[gig.id] = String(Math.round(apply));
+            remaining -= apply;
+        }
+    }
+    setAllocations(newAlloc);
+  }, [availableTotal, outstandingGigs]);
+
+  const handleAllocate = async () => {
+    setAllocationError('');
+    if (!allocatingClient) return;
+    if (availableTotal <= 0) { setAllocationError('Total available funds (received + credit) must be greater than 0.'); return; }
+    if (totalAllocated <= 0) { setAllocationError('Please allocate amount to at least one gig.'); return; }
+    if (remainder < 0) { setAllocationError('Allocated amount exceeds available funds.'); return; }
+
+    setIsAllocating(true);
+    try {
+        const allocationList = outstandingGigs
+            .filter(g => sanitizeAmount(allocations[g.id]) > 0)
+            .map(g => ({ gigId: g.id, gigName: g.description || g.clientName, amount: sanitizeAmount(allocations[g.id]) }));
+
+        await allocateClientPayment(allocatingClient, safeTotal, allocationList, paymentDate, paymentNote || undefined, remainder > 0 ? remainder : 0);
+        
+        setAllocatingClient(null);
+        setTotalReceived('');
+        setAllocations({});
+        setPaymentNote('');
+        setPaymentDate(getLocalToday());
+    } catch (err: any) {
+        console.error("Allocation failed:", err);
+        setAllocationError(err.message || 'Failed to process payment.');
+    } finally {
+        setIsAllocating(false);
+    }
+  };
+
+
+  useEffect(() => {
+    if (!isLoading && !user) {
+      authRouter.push('/');
+    }
+  }, [isLoading, user, authRouter]);
 
   const sortOptions = [
     { label: 'Sort: Balance Due (High-Low)', value: 'balance-desc' },
@@ -185,6 +257,8 @@ function ClientsPageContents() {
               key={client.clientName}
               client={client}
               onViewProfile={() => setSelectedClient(client.clientName)}
+              onAllocate={() => setAllocatingClient(client.clientName)}
+              creditBalance={clientCredits[client.clientName]}
             />
           ))}
         </div>
@@ -331,6 +405,93 @@ function ClientsPageContents() {
                 statementNotes={statementNotes}
                 settings={settings}
               />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Allocation Modal */}
+      {allocatingClient && allocatingProfile && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 animate-in fade-in" onClick={() => !isAllocating && setAllocatingClient(null)}>
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-4xl h-[90vh] flex flex-col" onClick={e => e.stopPropagation()}>
+            <div className="flex-shrink-0 flex justify-between items-center p-4 border-b border-slate-800">
+              <h2 className="text-xl font-bold">Allocate Payment for {allocatingClient}</h2>
+              <Button variant="ghost" size="icon" onClick={() => !isAllocating && setAllocatingClient(null)} disabled={isAllocating}><X className="h-5 w-5" /></Button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+              {/* Payment Details */}
+              <div className="bg-slate-800/50 p-4 rounded-lg">
+                <h3 className="text-lg font-semibold mb-3">Payment Details</h3>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="total-received">Amount Received</Label>
+                    <Input id="total-received" type="number" value={totalReceived} onChange={e => setTotalReceived(e.target.value)} placeholder="0.00" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="payment-date">Payment Date</Label>
+                    <Input id="payment-date" type="date" value={paymentDate} onChange={e => setPaymentDate(e.target.value)} />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="payment-note">Note (Optional)</Label>
+                    <Input id="payment-note" value={paymentNote} onChange={e => setPaymentNote(e.target.value)} placeholder="e.g., Bank Deposit" />
+                  </div>
+                </div>
+                 {existingCredit > 0 && (
+                    <Alert className="mt-4 border-blue-500/30 bg-blue-900/20 text-blue-300">
+                      <Info className="h-4 w-4 text-blue-400" />
+                      <AlertTitle>Existing Credit</AlertTitle>
+                      <AlertDescription>
+                        This client has an existing credit of <span className="font-bold">{formatUGX(existingCredit)}</span>. This amount will be added to the available total for allocation.
+                      </AlertDescription>
+                    </Alert>
+                )}
+              </div>
+
+              {/* Gig Allocation */}
+              <div className="bg-slate-800/50 p-4 rounded-lg">
+                <div className="flex justify-between items-center mb-3">
+                    <h3 className="text-lg font-semibold">Allocate to Outstanding Gigs</h3>
+                    <Button onClick={autoAllocate} variant="outline" size="sm" disabled={availableTotal <= 0}>⚡ Auto-fill</Button>
+                </div>
+                {outstandingGigs.length > 0 ? (
+                  <div className="space-y-3 max-h-60 overflow-y-auto pr-2">
+                    {outstandingGigs.map(gig => (
+                      <div key={gig.id} className="grid grid-cols-6 gap-4 items-center">
+                        <div className="col-span-3">
+                          <p className="text-sm font-medium truncate">{gig.description || gig.clientName}</p>
+                          <p className="text-xs text-slate-400">Bal: <span className="font-mono">{formatUGX(gig.remainingBalance)}</span> {gig.invoiceNumber && `/ Inv: ${gig.invoiceNumber}`}</p>
+                        </div>
+                        <div className="col-span-3">
+                           <Input type="number" value={allocations[gig.id] || ''} onChange={e => setAllocations(p => ({ ...p, [gig.id]: e.target.value }))} placeholder="0.00" />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : <p className="text-sm text-slate-400 italic">No outstanding gigs for this client.</p>}
+              </div>
+
+              {/* Summary */}
+              <div className="bg-slate-800/50 p-4 rounded-lg space-y-2 text-sm">
+                <div className="flex justify-between"><span className="text-slate-400">Amount Received</span><span className="font-mono">{formatUGX(safeTotal)}</span></div>
+                <div className="flex justify-between"><span className="text-slate-400">+ Existing Credit</span><span className="font-mono">{formatUGX(existingCredit)}</span></div>
+                <div className="flex justify-between font-bold border-t border-slate-700 pt-2"><span className="text-slate-300">Available to Allocate</span><span className="font-mono">{formatUGX(availableTotal)}</span></div>
+                <div className="flex justify-between text-amber-400"><span className="">- Total Allocated</span><span className="font-mono">{formatUGX(totalAllocated)}</span></div>
+                <div className={`flex justify-between font-bold text-lg border-t border-slate-700 pt-2 ${remainder < 0 ? 'text-red-400' : 'text-emerald-400'}`}>
+                  <span className="">{remainder < 0 ? 'Over-allocated by' : 'Credit Remainder'}</span>
+                  <span className="font-mono">{formatUGX(Math.abs(remainder))}</span>
+                </div>
+              </div>
+            </div>
+            
+            {/* Footer */}
+            <div className="flex-shrink-0 flex flex-col items-center p-4 border-t border-slate-800">
+                {allocationError && <p className="text-red-400 text-sm text-center mb-3">{allocationError}</p>}
+                <div className="flex w-full justify-end gap-3">
+                  <Button variant="ghost" onClick={() => !isAllocating && setAllocatingClient(null)} disabled={isAllocating}>Cancel</Button>
+                  <Button onClick={handleAllocate} disabled={isAllocating || availableTotal <= 0 || totalAllocated <= 0 || remainder < 0} className="bg-emerald-600 hover:bg-emerald-500">
+                    {isAllocating ? 'Processing...' : 'Confirm Allocation'}
+                  </Button>
+                </div>
             </div>
           </div>
         </div>
