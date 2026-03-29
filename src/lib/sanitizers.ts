@@ -1,3 +1,4 @@
+
 import { Timestamp } from 'firebase/firestore';
 import type { ExpenseTier } from '@/types';
 
@@ -48,7 +49,7 @@ export const sanitizeString = (value: any): string => {
   return String(value ?? '').trim();
 };
 
-const expenseTiers: ExpenseTier[] = ['Tier 1 (Fixed)', 'Tier 2 (Discretionary)', 'Tier 3 (Investment/One-time)'];
+const expenseTiers: ExpenseTier[] = ['Tier 1 (Fixed)', 'Tier 2 (Discretionary)', 'Tier 3 (Investment/One-time)', 'Tier 4 (Buffer/Savings)'];
 
 export const sanitizeTier = (tier: any): ExpenseTier => {
     if (typeof tier === 'string' && expenseTiers.includes(tier as ExpenseTier)) {
@@ -60,6 +61,7 @@ export const sanitizeTier = (tier: any): ExpenseTier => {
 export const assignTier = (oldCategory: string): ExpenseTier => {
     const tier1Categories = ['Utilities', 'Domestic Food', 'Family & Black Tax', 'Housing & Core Utilities'];
     const tier3Categories = ['Health & Fitness', 'Permanent Goods'];
+    const tier4Categories = ["Emergency Fund Transfer", "Savings Account Transfer", "Buffer Transfer", "Sinking Fund"];
 
     const trimmedCategory = oldCategory.trim();
 
@@ -68,6 +70,9 @@ export const assignTier = (oldCategory: string): ExpenseTier => {
     }
     if (tier3Categories.some(cat => cat.toLowerCase() === trimmedCategory.toLowerCase())) {
         return 'Tier 3 (Investment/One-time)';
+    }
+    if (tier4Categories.some(cat => cat.toLowerCase() === trimmedCategory.toLowerCase())) {
+        return 'Tier 4 (Buffer/Savings)';
     }
     
     return 'Tier 2 (Discretionary)';

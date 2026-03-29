@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useMemo } from 'react';
@@ -21,7 +22,8 @@ export default function PrintableReport({ expenses, income, gigs, periodLabel }:
     const tier1 = expenses.filter(e => e.tier === 'Tier 1 (Fixed)').reduce((s, e) => s + e.amount, 0);
     const tier2 = expenses.filter(e => e.tier === 'Tier 2 (Discretionary)').reduce((s, e) => s + e.amount, 0);
     const tier3 = expenses.filter(e => e.tier === 'Tier 3 (Investment/One-time)').reduce((s, e) => s + e.amount, 0);
-    const totalSpend = tier1 + tier2 + tier3;
+    const tier4 = expenses.filter(e => e.tier === 'Tier 4 (Buffer/Savings)').reduce((s, e) => s + e.amount, 0);
+    const totalSpend = tier1 + tier2 + tier3 + tier4;
     const periodNet = totalInc - totalSpend;
     
     const fixedPct = totalInc > 0 ? Math.round((tier1 / totalInc) * 100) : 0;
@@ -36,7 +38,7 @@ export default function PrintableReport({ expenses, income, gigs, periodLabel }:
       : 0;
 
     return { 
-      totalInc, tier1, tier2, tier3, totalSpend, 
+      totalInc, tier1, tier2, tier3, tier4, totalSpend, 
       periodNet, fixedPct, discPct, invPct, bufferPct,
       pendingReceivables, collectionRate
     };
@@ -47,6 +49,7 @@ export default function PrintableReport({ expenses, income, gigs, periodLabel }:
   const tier1Expenses = expenses.filter(e => e.tier === 'Tier 1 (Fixed)');
   const tier2Expenses = expenses.filter(e => e.tier === 'Tier 2 (Discretionary)');
   const tier3Expenses = expenses.filter(e => e.tier === 'Tier 3 (Investment/One-time)');
+  const tier4Expenses = expenses.filter(e => e.tier === 'Tier 4 (Buffer/Savings)');
   const activeReceivables = gigs.filter(g => !g.isFaulted && g.remainingBalance > 0).sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime());
 
   return (
@@ -119,6 +122,7 @@ export default function PrintableReport({ expenses, income, gigs, periodLabel }:
         <TransactionTable title="Tier 1: Fixed Expenses" data={tier1Expenses} type="expense" accentColor="#3b82f6" emptyMsg="No Tier 1 expenses for this period." />
         <TransactionTable title="Tier 2: Discretionary Expenses" data={tier2Expenses} type="expense" accentColor="#f59e0b" emptyMsg="No Tier 2 expenses for this period." />
         <TransactionTable title="Tier 3: Investment Expenses" data={tier3Expenses} type="expense" accentColor="#a855f7" emptyMsg="No Tier 3 expenses for this period." />
+        <TransactionTable title="Tier 4: Buffer & Savings" data={tier4Expenses} type="expense" accentColor="#10b981" emptyMsg="No Tier 4 transfers for this period." />
         <TransactionTable title="Income Ledger" data={income} type="income" accentColor="#10b981" emptyMsg="No income for this period." />
       </div>
 

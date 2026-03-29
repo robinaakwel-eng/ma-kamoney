@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useMemo } from 'react';
@@ -79,25 +80,27 @@ interface ThreeTierBreakdownProps {
 }
 
 export function ThreeTierBreakdown({ expenses, periodLabel }: ThreeTierBreakdownProps) {
-  const { tier1, tier2, tier3 } = useMemo(() => {
+  const { tier1, tier2, tier3, tier4 } = useMemo(() => {
     const safeExpenses = expenses || [];
     return {
       tier1: groupByCategory(safeExpenses.filter(e => e.tier === 'Tier 1 (Fixed)')),
       tier2: groupByCategory(safeExpenses.filter(e => e.tier === 'Tier 2 (Discretionary)')),
       tier3: groupByCategory(safeExpenses.filter(e => e.tier === 'Tier 3 (Investment/One-time)')),
+      tier4: groupByCategory(safeExpenses.filter(e => e.tier === 'Tier 4 (Buffer/Savings)')),
     };
   }, [expenses]);
 
   const t1Total = useMemo(() => tier1.reduce((s, i) => s + i.value, 0), [tier1]);
   const t2Total = useMemo(() => tier2.reduce((s, i) => s + i.value, 0), [tier2]);
   const t3Total = useMemo(() => tier3.reduce((s, i) => s + i.value, 0), [tier3]);
+  const t4Total = useMemo(() => tier4.reduce((s, i) => s + i.value, 0), [tier4]);
 
   return (
     <div className="p-6 bg-slate-800/50 border border-slate-700 rounded-xl mb-6">
-      <h3 className="font-bold text-lg mb-2">Three-Tier Breakdown</h3>
+      <h3 className="font-bold text-lg mb-2">Tier Breakdown</h3>
       <p className="text-slate-400 text-sm mb-4">Period: {periodLabel}</p>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 mt-6">
         {/* Column 1: Tier 1 */}
         <div className="bg-slate-900/50 p-5 rounded-xl border border-slate-700/50 flex flex-col">
           <div className="flex-shrink-0">
@@ -155,6 +158,21 @@ export function ThreeTierBreakdown({ expenses, periodLabel }: ThreeTierBreakdown
             <span className="text-xs text-slate-500 uppercase">Total Tier 3</span>
             <span className="font-bold text-purple-400">UGX {t3Total.toLocaleString('en-UG')}</span>
           </div>
+        </div>
+
+        {/* Column 4: Tier 4 */}
+        <div className="bg-slate-900/50 p-5 rounded-xl border border-slate-700/50 flex flex-col">
+            <div className="flex-shrink-0">
+                <h4 className="font-bold text-emerald-400">Tier 4: Buffer & Savings</h4>
+                <p className="text-xs text-slate-400 mt-1">Transfers to savings accounts.</p>
+            </div>
+            <div className="flex-grow">
+                <ExpenseList data={tier4} emptyMsg="No savings transfers recorded for this period." />
+            </div>
+            <div className="mt-auto pt-4 border-t border-slate-800 flex justify-between font-mono">
+                <span className="text-xs text-slate-500 uppercase">Total Tier 4</span>
+                <span className="font-bold text-emerald-400">UGX {t4Total.toLocaleString('en-UG')}</span>
+            </div>
         </div>
       </div>
     </div>

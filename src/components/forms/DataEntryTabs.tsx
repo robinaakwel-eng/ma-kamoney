@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useMemo } from 'react';
@@ -26,7 +27,7 @@ const expenseSchema = z.object({
   amount: z.coerce.number().positive({ message: 'Amount must be positive.' }),
   date: z.coerce.date(),
   category: z.string().min(1, { message: 'Category is required.' }),
-  tier: z.enum(['Tier 1 (Fixed)', 'Tier 2 (Discretionary)', 'Tier 3 (Investment/One-time)']),
+  tier: z.enum(['Tier 1 (Fixed)', 'Tier 2 (Discretionary)', 'Tier 3 (Investment/One-time)', 'Tier 4 (Buffer/Savings)']),
   description: z.string().optional(),
 });
 
@@ -73,6 +74,7 @@ function ExpenseForm() {
         case 'Tier 1 (Fixed)': return settings.expenseCategories.tier1;
         case 'Tier 2 (Discretionary)': return settings.expenseCategories.tier2;
         case 'Tier 3 (Investment/One-time)': return settings.expenseCategories.tier3;
+        case 'Tier 4 (Buffer/Savings)': return settings.expenseCategories.tier4;
         default: return [];
     }
   }, [settings, tier]);
@@ -141,6 +143,7 @@ function ExpenseForm() {
                   <SelectItem value="Tier 1 (Fixed)">Tier 1 (Fixed)</SelectItem>
                   <SelectItem value="Tier 2 (Discretionary)">Tier 2 (Discretionary)</SelectItem>
                   <SelectItem value="Tier 3 (Investment/One-time)">Tier 3 (Investment/One-time)</SelectItem>
+                  <SelectItem value="Tier 4 (Buffer/Savings)">Tier 4 — Buffer & Savings Transfer</SelectItem>
                 </SelectContent>
               </Select>
               <FormMessage />

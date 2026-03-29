@@ -1,3 +1,4 @@
+
 'use client';
 
 import type { Gig, Income, Expense } from '@/types';
@@ -26,6 +27,7 @@ interface ReportMetrics {
     tier1Spend: number;
     tier2Spend: number;
     tier3Spend: number;
+    tier4Spend: number;
     periodNet: number;
     pendingReceivables: number;
     fixedLoadPct: number;
@@ -44,7 +46,6 @@ export function ExecutiveSummary({ metrics, periodLabel }: ExecutiveSummaryProps
 
   const formatUGX = (val: number) => `${settings.currency} ${val.toLocaleString('en-UG')}`;
 
-  // 3. DEFINE FIXED LOAD STATUS LOGIC
   const getFixedLoadStatus = () => {
     if (!metrics.hasIncome) return { color: "text-slate-400", icon: "—", sub: "No income logged for period" };
     if (metrics.fixedLoadPct <= (fixedTarget - 5)) return { color: "text-emerald-400", icon: "✓", sub: `${fixedTarget - metrics.fixedLoadPct}% headroom (${formatUGX(metrics.deltaAmount)} buffer)` };
@@ -59,13 +60,13 @@ export function ExecutiveSummary({ metrics, periodLabel }: ExecutiveSummaryProps
       <h3 className="font-bold text-lg mb-2">Executive Summary</h3>
       <p className="text-slate-400 text-sm mb-4">Period: {periodLabel}</p>
       
-      {/* 4. BUILD THE 2-ROW UI GRID */}
       {/* ROW 1 */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mt-4">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 mt-4">
         <MetricCard title="Period Income" value={formatUGX(metrics.periodIncome)} valueColor="text-emerald-400" />
         <MetricCard title="Fixed (Tier 1)" value={formatUGX(metrics.tier1Spend)} valueColor="text-blue-400" />
         <MetricCard title="Discretionary (Tier 2)" value={formatUGX(metrics.tier2Spend)} valueColor="text-amber-400" />
         <MetricCard title="Investments (Tier 3)" value={formatUGX(metrics.tier3Spend)} valueColor="text-purple-400" />
+        <MetricCard title="Savings (Tier 4)" value={formatUGX(metrics.tier4Spend)} valueColor="text-emerald-400" />
       </div>
 
       {/* ROW 2 */}

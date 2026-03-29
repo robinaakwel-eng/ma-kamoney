@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useMemo } from 'react';
@@ -13,10 +14,11 @@ export function MBMScorecard({ expenses = [], income = [], periodLabel }: { expe
     const fixed = expenses.filter(e => e.tier === 'Tier 1 (Fixed)').reduce((s, e) => s + Number(e.amount), 0);
     const disc = expenses.filter(e => e.tier === 'Tier 2 (Discretionary)').reduce((s, e) => s + Number(e.amount), 0);
     const inv = expenses.filter(e => e.tier === 'Tier 3 (Investment/One-time)').reduce((s, e) => s + Number(e.amount), 0);
-    const rawBuffer = totalInc - (fixed + disc + inv);
+    const tier4 = expenses.filter(e => e.tier === 'Tier 4 (Buffer/Savings)').reduce((s, e) => s + Number(e.amount), 0);
+    const rawBuffer = totalInc - (fixed + disc + inv + tier4);
 
     if (totalInc === 0) {
-      return { totalInc: 0, fixedPct: 0, discPct: 0, invPct: 0, bufferPct: 0, fixed, disc, inv, buffer: 0, isOverspent: false, targetsHit: 0, invGap: 0, fixedHit: false, discHit: false, invHit: false, bufferHit: false };
+      return { totalInc: 0, fixedPct: 0, discPct: 0, invPct: 0, bufferPct: 0, fixed, disc, inv, tier4, buffer: 0, isOverspent: false, targetsHit: 0, invGap: 0, fixedHit: false, discHit: false, invHit: false, bufferHit: false };
     }
 
     const fixedPct = Math.round((fixed / totalInc) * 100);
@@ -31,7 +33,7 @@ export function MBMScorecard({ expenses = [], income = [], periodLabel }: { expe
     const targetsHit = [fixedHit, discHit, invHit, bufferHit].filter(Boolean).length;
     const invGap = Math.max(0, Math.round(totalInc * (invTarget / 100)) - inv);
 
-    return { totalInc, fixed, disc, inv, buffer: rawBuffer, isOverspent: rawBuffer < 0, fixedPct, discPct, invPct, bufferPct, fixedHit, discHit, invHit, bufferHit, targetsHit, invGap };
+    return { totalInc, fixed, disc, inv, tier4, buffer: rawBuffer, isOverspent: rawBuffer < 0, fixedPct, discPct, invPct, bufferPct, fixedHit, discHit, invHit, bufferHit, targetsHit, invGap };
   }, [expenses, income, fixedTarget, discTarget, invTarget, bufferTarget]);
 
   const formatUGX = (val: number) => `${settings.currency} ${val.toLocaleString('en-UG')}`;

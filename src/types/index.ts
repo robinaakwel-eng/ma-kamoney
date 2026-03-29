@@ -1,7 +1,8 @@
+
 'use client';
 import type { Timestamp } from 'firebase/firestore';
 
-export type ExpenseTier = 'Tier 1 (Fixed)' | 'Tier 2 (Discretionary)' | 'Tier 3 (Investment/One-time)';
+export type ExpenseTier = 'Tier 1 (Fixed)' | 'Tier 2 (Discretionary)' | 'Tier 3 (Investment/One-time)' | 'Tier 4 (Buffer/Savings)';
 
 export type Expense = {
   id: string;

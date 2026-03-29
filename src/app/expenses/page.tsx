@@ -172,6 +172,7 @@ export default function ExpensesLedgerPage() {
             case 'Tier 1 (Fixed)': return 'bg-blue-500/20 text-blue-300 border-blue-500/30';
             case 'Tier 2 (Discretionary)': return 'bg-amber-500/20 text-amber-300 border-amber-500/30';
             case 'Tier 3 (Investment/One-time)': return 'bg-purple-500/20 text-purple-300 border-purple-500/30';
+            case 'Tier 4 (Buffer/Savings)': return 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30';
             default: return 'bg-secondary text-secondary-foreground border-border';
         }
     };
@@ -188,6 +189,7 @@ export default function ExpensesLedgerPage() {
         { label: 'Tier 1 (Fixed)', value: 'Tier 1 (Fixed)' },
         { label: 'Tier 2 (Discretionary)', value: 'Tier 2 (Discretionary)' },
         { label: 'Tier 3 (Investment/One-time)', value: 'Tier 3 (Investment/One-time)' },
+        { label: 'Tier 4 (Buffer)', value: 'Tier 4 (Buffer/Savings)' },
     ];
     
     return (
@@ -279,6 +281,7 @@ export default function ExpensesLedgerPage() {
                                                     <SelectItem value="Tier 1 (Fixed)">Tier 1 (Fixed)</SelectItem>
                                                     <SelectItem value="Tier 2 (Discretionary)">Tier 2 (Discretionary)</SelectItem>
                                                     <SelectItem value="Tier 3 (Investment/One-time)">Tier 3 (Investment/One-time)</SelectItem>
+                                                    <SelectItem value="Tier 4 (Buffer/Savings)">Tier 4 (Buffer/Savings)</SelectItem>
                                                 </SelectContent>
                                             </Select>
                                         </div>

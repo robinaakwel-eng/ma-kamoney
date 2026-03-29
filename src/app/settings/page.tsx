@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
@@ -371,6 +372,7 @@ export default function SettingsPage() {
                         <CategoryManager tier="tier1" title="Tier 1 (Fixed)" categories={settings.expenseCategories.tier1} />
                         <CategoryManager tier="tier2" title="Tier 2 (Discretionary)" categories={settings.expenseCategories.tier2} />
                         <CategoryManager tier="tier3" title="Tier 3 (Investment/One-time)" categories={settings.expenseCategories.tier3} />
+                        <CategoryManager tier="tier4" title="Tier 4 (Buffer & Savings)" categories={settings.expenseCategories.tier4} />
                     </Accordion>
                 </CardContent>
             </Card>

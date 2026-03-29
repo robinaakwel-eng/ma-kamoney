@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { createContext, useState, useEffect, useContext, ReactNode, useCallback } from 'react';
@@ -17,6 +18,7 @@ export interface ExpenseCategories {
     tier1: string[];
     tier2: string[];
     tier3: string[];
+    tier4: string[];
 }
 
 export interface Settings {
@@ -48,7 +50,8 @@ const DEFAULT_SETTINGS: Settings = {
     expenseCategories: {
         tier1: ['Rent/Mortgage', 'Utilities', 'Groceries', 'Family & Black Tax', 'Insurance'],
         tier2: ['Transportation', 'Dining Out', 'Entertainment', 'Shopping', 'Miscellaneous'],
-        tier3: ['Health & Wellness', 'Education', 'Business Investment', 'Debt Repayment']
+        tier3: ['Health & Wellness', 'Education', 'Business Investment', 'Debt Repayment'],
+        tier4: ["Emergency Fund Transfer", "Savings Account Transfer", "Buffer Transfer", "Sinking Fund"]
     }
 };
 
