@@ -78,14 +78,21 @@ const toGig = (doc: QueryDocumentSnapshot<DocumentData>): Gig => {
     amountPaid: calculatedAmountPaid,
     remainingBalance: remainingBalance,
     isFaulted: isFaulted,
+    createdAt: data.createdAt,
   };
 };
 
+interface PaymentAllocation {
+  gigId: string;
+  gigName: string;
+  amount: number;
+}
 
 interface FinancialContextType {
   expenses: Expense[];
   income: Income[];
   gigs: Gig[];
+  clientCredits: Record<string, number>;
   isLoadingFinancials: boolean;
   totalExpenses: number;
   tier1Total: number;
@@ -93,6 +100,7 @@ interface FinancialContextType {
   tier3Total: number;
   pendingReceivables: number;
   recordGigPayment: (gigId: string, gigName: string, amount: number, date: string, note?: string) => Promise<void>;
+  allocateClientPayment: (clientName: string, totalReceived: number, allocations: PaymentAllocation[], date: string, note?: string, newCreditBalance?: number) => Promise<void>;
   toggleGigFaultStatus: (gigId: string, isCurrentlyFaulted: boolean) => Promise<void>;
   updateGig: (gigId: string, updates: Partial<Pick<Gig, 'clientName' | 'description' | 'totalFee' | 'dueDate' | 'invoiceNumber'>>) => Promise<void>;
   deleteGig: (gigId: string) => Promise<void>;
@@ -113,7 +121,8 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [income, setIncome] = useState<Income[]>([]);
   const [gigs, setGigs] = useState<Gig[]>([]);
-  const [loading, setLoading] = useState({ expenses: true, income: true, gigs: true });
+  const [clientCredits, setClientCredits] = useState<Record<string, number>>({});
+  const [loading, setLoading] = useState({ expenses: true, income: true, gigs: true, credits: true });
 
   const isLoadingFinancials = useMemo(() => Object.values(loading).some(Boolean), [loading]);
 
@@ -130,6 +139,61 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
       .reduce((sum, gig) => sum + (gig.remainingBalance || 0), 0);
     return { totalExpenses: total, tier1Total: t1, tier2Total: t2, tier3Total: t3, pendingReceivables: receivables };
   }, [expenses, gigs]);
+
+  const allocateClientPayment = useCallback(async (
+    clientName: string,
+    totalReceived: number,
+    allocations: PaymentAllocation[],
+    date: string,
+    note?: string,
+    newCreditBalance?: number
+  ) => {
+    if (!user?.uid) throw new Error("User not authenticated.");
+
+    const batch = writeBatch(db);
+    const safeDate = sanitizeDate(date);
+    const safeNote = sanitizeString(note);
+
+    for (const allocation of allocations) {
+        if (allocation.amount <= 0) continue;
+        const gig = gigs.find(g => g.id === allocation.gigId);
+        if (!gig) continue;
+
+        const newPayment = { id: crypto.randomUUID(), amount: sanitizeAmount(allocation.amount), date: safeDate, note: safeNote || `Payment from ${clientName}` };
+
+        const gigRef = doc(db, `users/${user.uid}/gigs`, allocation.gigId);
+        batch.update(gigRef, { payments: arrayUnion(newPayment) });
+
+        const incomeRef = doc(collection(db, `users/${user.uid}/income`));
+        batch.set(incomeRef, { 
+            userId: user.uid, 
+            amount: sanitizeAmount(allocation.amount), 
+            date: safeDate, 
+            source: allocation.gigName, 
+            type: 'Gig Payout', 
+            notes: safeNote, 
+            linkedPaymentId: newPayment.id, 
+            linkedGigId: allocation.gigId, 
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+        });
+    }
+
+    if (newCreditBalance !== undefined) {
+        const creditKey = clientName.toLowerCase().replace(/\s+/g, '_');
+        const creditRef = doc(db, 'clientCredits', creditKey);
+        batch.set(creditRef, { 
+            clientName, 
+            creditBalance: newCreditBalance, 
+            userId: user.uid, 
+            lastUpdated: new Date().toISOString() 
+        }, { merge: true });
+    }
+
+    await batch.commit();
+    toast({ title: "Payment Allocated", description: "The client payment has been successfully distributed." });
+  }, [user, gigs, toast]);
+
 
   const recordGigPayment = useCallback(async (gigId: string, gigName: string, amount: number, date: string, note?: string) => {
     if (!user?.uid) throw new Error("User not authenticated.");
@@ -474,21 +538,40 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => {
     if (!user?.uid || !db) {
-      setExpenses([]); setIncome([]); setGigs([]);
-      setLoading({ expenses: false, income: false, gigs: false });
+      setExpenses([]); setIncome([]); setGigs([]); setClientCredits({});
+      setLoading({ expenses: false, income: false, gigs: false, credits: false });
       return;
     }
-    setLoading({ expenses: true, income: true, gigs: true });
+    setLoading({ expenses: true, income: true, gigs: true, credits: true });
+    
     const unsubExpenses = onSnapshot(collection(db, `users/${user.uid}/expenses`), (snap) => { setExpenses(snap.docs.map(toExpense)); setLoading(p=>({...p, expenses: false})); }, (err) => { console.error(err); setLoading(p=>({...p, expenses: false})); });
     const unsubIncome = onSnapshot(collection(db, `users/${user.uid}/income`), (snap) => { setIncome(snap.docs.map(toIncome)); setLoading(p=>({...p, income: false})); }, (err) => { console.error(err); setLoading(p=>({...p, income: false})); });
     const unsubGigs = onSnapshot(collection(db, `users/${user.uid}/gigs`), (snap) => { setGigs(snap.docs.map(toGig)); setLoading(p=>({...p, gigs: false})); }, (err) => { console.error(err); setLoading(p=>({...p, gigs: false})); });
-    return () => { unsubExpenses(); unsubIncome(); unsubGigs(); };
+    
+    const creditsQuery = query(collection(db, 'clientCredits'), where('userId', '==', user.uid));
+    const unsubCredits = onSnapshot(creditsQuery, (snap) => {
+        const credits: Record<string, number> = {};
+        snap.docs.forEach(doc => { 
+            const data = doc.data(); 
+            if (data.clientName) {
+                credits[data.clientName] = sanitizeAmount(data.creditBalance); 
+            }
+        });
+        setClientCredits(credits);
+        setLoading(p=>({...p, credits: false}));
+    }, (err) => { 
+        console.error("Error fetching client credits:", err); 
+        setLoading(p=>({...p, credits: false})); 
+    });
+
+    return () => { unsubExpenses(); unsubIncome(); unsubGigs(); unsubCredits(); };
   }, [user?.uid]);
 
   const value = useMemo(() => ({
-    expenses, income, gigs, isLoadingFinancials,
+    expenses, income, gigs, clientCredits, isLoadingFinancials,
     totalExpenses, tier1Total, tier2Total, tier3Total, pendingReceivables,
     recordGigPayment, 
+    allocateClientPayment,
     toggleGigFaultStatus, 
     updateGig, 
     deleteGig, 
@@ -500,9 +583,9 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
     updateExpense,
     migrateGigPaymentLinks,
   }), [
-    expenses, income, gigs, isLoadingFinancials, 
+    expenses, income, gigs, clientCredits, isLoadingFinancials, 
     totalExpenses, tier1Total, tier2Total, tier3Total, pendingReceivables, 
-    recordGigPayment, toggleGigFaultStatus, updateGig, deleteGig, updateGigPayment, deleteGigPayment,
+    recordGigPayment, allocateClientPayment, toggleGigFaultStatus, updateGig, deleteGig, updateGigPayment, deleteGigPayment,
     deleteIncome, updateIncome, deleteExpense, updateExpense, migrateGigPaymentLinks
   ]);
 
