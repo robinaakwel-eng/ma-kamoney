@@ -186,7 +186,7 @@ function ClientsPageContents() {
     setAllocationError('');
     if (!allocatingClient) return;
     if (availableTotal <= 0) { setAllocationError('Total available funds (received + credit) must be greater than 0.'); return; }
-    if (totalAllocated <= 0) { setAllocationError('Please allocate amount to at least one gig.'); return; }
+    if (safeTotal <= 0 && totalAllocated <= 0) { setAllocationError('You must either enter a payment amount or allocate existing credit.'); return; }
     if (remainder < 0) { setAllocationError('Allocated amount exceeds available funds.'); return; }
 
     setIsAllocating(true);
@@ -488,7 +488,7 @@ function ClientsPageContents() {
                 {allocationError && <p className="text-red-400 text-sm text-center mb-3">{allocationError}</p>}
                 <div className="flex w-full justify-end gap-3">
                   <Button variant="ghost" onClick={() => !isAllocating && setAllocatingClient(null)} disabled={isAllocating}>Cancel</Button>
-                  <Button onClick={handleAllocate} disabled={isAllocating || availableTotal <= 0 || totalAllocated <= 0 || remainder < 0} className="bg-emerald-600 hover:bg-emerald-500">
+                  <Button onClick={handleAllocate} disabled={isAllocating || availableTotal <= 0 || (safeTotal <= 0 && totalAllocated <= 0) || remainder < 0} className="bg-emerald-600 hover:bg-emerald-500">
                     {isAllocating ? 'Processing...' : 'Confirm Allocation'}
                   </Button>
                 </div>
