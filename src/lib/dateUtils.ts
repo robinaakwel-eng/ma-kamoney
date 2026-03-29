@@ -28,6 +28,10 @@ export const isoToLocalDate = (iso: string | null | undefined): string => {
     }
 };
 
+export const getLocalToday = (): string => {
+  return isoToLocalDate(new Date().toISOString());
+};
+
 export const isLastMonth = (isoDate: string) => {
     if (!isoDate) return false;
     const now = new Date();
