@@ -29,7 +29,7 @@ export default function PrintableReport({ expenses, income, gigs, periodLabel }:
     const fixedPct = totalInc > 0 ? Math.round((tier1 / totalInc) * 100) : 0;
     const discPct = totalInc > 0 ? Math.round((tier2 / totalInc) * 100) : 0;
     const invPct = totalInc > 0 ? Math.round((tier3 / totalInc) * 100) : 0;
-    const bufferPct = Math.max(0, 100 - fixedPct - discPct - invPct);
+    const bufferPct = totalInc > 0 ? Math.round((tier4 / totalInc) * 100) : 0;
     
     const pendingReceivables = gigs.filter(g => !g.isFaulted && g.status !== 'paid').reduce((s, g) => s + g.remainingBalance, 0);
     
@@ -161,3 +161,5 @@ export default function PrintableReport({ expenses, income, gigs, periodLabel }:
     </div>
   );
 }
+
+    

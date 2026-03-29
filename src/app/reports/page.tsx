@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useMemo, useCallback, useState, useEffect } from 'react';
@@ -84,8 +85,9 @@ export default function ReportsPage() {
     const tier1Spend = reportExpenses.filter(e => e.tier === 'Tier 1 (Fixed)').reduce((s, e) => s + Number(e.amount), 0);
     const tier2Spend = reportExpenses.filter(e => e.tier === 'Tier 2 (Discretionary)').reduce((s, e) => s + Number(e.amount), 0);
     const tier3Spend = reportExpenses.filter(e => e.tier === 'Tier 3 (Investment/One-time)').reduce((s, e) => s + Number(e.amount), 0);
+    const tier4Spend = reportExpenses.filter(e => e.tier === 'Tier 4 (Buffer/Savings)').reduce((s, e) => s + Number(e.amount), 0);
     
-    const totalSpend = tier1Spend + tier2Spend + tier3Spend;
+    const totalSpend = tier1Spend + tier2Spend + tier3Spend + tier4Spend;
     const periodNet = periodIncome - totalSpend;
     
     const pendingReceivables = (reportGigs || []).filter(g => !g.isFaulted && g.status !== 'paid').reduce((s, g) => s + Number(g.remainingBalance), 0);
@@ -95,13 +97,14 @@ export default function ReportsPage() {
 
     const discPct = periodIncome > 0 ? Math.round((tier2Spend / periodIncome) * 100) : 0;
     const invPct = periodIncome > 0 ? Math.round((tier3Spend / periodIncome) * 100) : 0;
-    const bufferPct = periodIncome > 0 ? Math.max(0, 100 - fixedLoadPct - discPct - invPct) : 0;
+    const bufferPct = periodIncome > 0 ? Math.round((tier4Spend / periodIncome) * 100) : 0;
 
     return { 
       periodIncome, 
       tier1Spend, 
       tier2Spend, 
       tier3Spend,
+      tier4Spend,
       totalSpend, 
       periodNet, 
       pendingReceivables, 
@@ -265,3 +268,5 @@ export default function ReportsPage() {
     </main>
   );
 }
+
+    

@@ -15,25 +15,24 @@ export function MBMScorecard({ expenses = [], income = [], periodLabel }: { expe
     const disc = expenses.filter(e => e.tier === 'Tier 2 (Discretionary)').reduce((s, e) => s + Number(e.amount), 0);
     const inv = expenses.filter(e => e.tier === 'Tier 3 (Investment/One-time)').reduce((s, e) => s + Number(e.amount), 0);
     const tier4 = expenses.filter(e => e.tier === 'Tier 4 (Buffer/Savings)').reduce((s, e) => s + Number(e.amount), 0);
-    const rawBuffer = totalInc - (fixed + disc + inv + tier4);
 
     if (totalInc === 0) {
-      return { totalInc: 0, fixedPct: 0, discPct: 0, invPct: 0, bufferPct: 0, fixed, disc, inv, tier4, buffer: 0, isOverspent: false, targetsHit: 0, invGap: 0, fixedHit: false, discHit: false, invHit: false, bufferHit: false };
+      return { totalInc: 0, fixedPct: 0, discPct: 0, invPct: 0, bufferPct: 0, fixed, disc, inv, tier4, targetsHit: 0, invGap: 0, fixedHit: false, discHit: false, invHit: false, bufferHit: false };
     }
 
     const fixedPct = Math.round((fixed / totalInc) * 100);
     const discPct = Math.round((disc / totalInc) * 100);
     const invPct = Math.round((inv / totalInc) * 100);
-    const bufferPct = Math.max(0, 100 - fixedPct - discPct - invPct);
+    const bufferPct = totalInc > 0 ? Math.round((tier4 / totalInc) * 100) : 0;
 
     const fixedHit = fixedPct <= fixedTarget;
     const discHit = discPct <= discTarget;
     const invHit = invPct >= invTarget;
-    const bufferHit = bufferPct >= bufferTarget && rawBuffer >= 0;
+    const bufferHit = bufferPct >= bufferTarget;
     const targetsHit = [fixedHit, discHit, invHit, bufferHit].filter(Boolean).length;
     const invGap = Math.max(0, Math.round(totalInc * (invTarget / 100)) - inv);
 
-    return { totalInc, fixed, disc, inv, tier4, buffer: rawBuffer, isOverspent: rawBuffer < 0, fixedPct, discPct, invPct, bufferPct, fixedHit, discHit, invHit, bufferHit, targetsHit, invGap };
+    return { totalInc, fixed, disc, inv, tier4, fixedPct, discPct, invPct, bufferPct, fixedHit, discHit, invHit, bufferHit, targetsHit, invGap };
   }, [expenses, income, fixedTarget, discTarget, invTarget, bufferTarget]);
 
   const formatUGX = (val: number) => `${settings.currency} ${val.toLocaleString('en-UG')}`;
@@ -107,7 +106,7 @@ export function MBMScorecard({ expenses = [], income = [], periodLabel }: { expe
               </div>
               <div className="mt-2">
                 <p className={`font-bold text-xl ${stats.bufferHit ? 'text-emerald-400' : 'text-red-400'}`}>{stats.bufferHit ? '✓' : '✗'} {stats.bufferHit ? "On Track" : "Target Missed"}</p>
-                <p className="text-sm text-slate-400 mt-1">{stats.isOverspent ? `⚠️ Overspent by ${formatUGX(Math.abs(stats.buffer))}` : formatUGX(stats.buffer)}</p>
+                <p className="text-sm text-slate-400 mt-1">{formatUGX(stats.tier4)}</p>
               </div>
             </div>
           </div>
@@ -116,3 +115,5 @@ export function MBMScorecard({ expenses = [], income = [], periodLabel }: { expe
     </div>
   );
 }
+
+    

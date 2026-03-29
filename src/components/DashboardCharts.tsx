@@ -251,8 +251,7 @@ export function DashboardCharts() {
         const tier1Spent = monthlyExpenses.filter(e => e.tier === 'Tier 1 (Fixed)').reduce((s, e) => s + e.amount, 0);
         const tier2Spent = monthlyExpenses.filter(e => e.tier === 'Tier 2 (Discretionary)').reduce((s, e) => s + e.amount, 0);
         const tier3Spent = monthlyExpenses.filter(e => e.tier === 'Tier 3 (Investment/One-time)').reduce((s, e) => s + e.amount, 0);
-
-        const bufferAmount = Math.max(0, monthIncome - tier1Spent - tier2Spent - tier3Spent);
+        const tier4Spent = monthlyExpenses.filter(e => e.tier === 'Tier 4 (Buffer/Savings)').reduce((s, e) => s + e.amount, 0);
 
         const fixedTargetAmount = monthIncome * (targets.fixed / 100);
         const investTargetAmount = monthIncome * (targets.investments / 100);
@@ -302,14 +301,14 @@ export function DashboardCharts() {
             },
             {
                 label: 'Buffer/Savings (Mind)',
-                spent: bufferAmount,
+                spent: tier4Spent,
                 target: bufferTargetAmount,
                 targetPct: targets.buffer,
-                actualPct: toIncomePct(bufferAmount),
-                fillPct: toFillPct(bufferAmount, bufferTargetAmount),
-                spentFmt: fmt(bufferAmount),
+                actualPct: toIncomePct(tier4Spent),
+                fillPct: toFillPct(tier4Spent, bufferTargetAmount),
+                spentFmt: fmt(tier4Spent),
                 targetFmt: fmt(bufferTargetAmount),
-                isGood: bufferAmount >= bufferTargetAmount,
+                isGood: tier4Spent >= bufferTargetAmount,
                 rule: '≥',
                 color: '#10b981',
             },
@@ -452,7 +451,7 @@ export function DashboardCharts() {
                  <CardHeader>
                     <CardTitle>MBM Health Score ({monthName})</CardTitle>
                     <CardDescription>
-                        Your spend allocation vs. MBM targets (50% Fixed, 20% Invest, 15% Buffer, 15% Expendable).
+                        Tracks your proactive money allocation. Log savings transfers as Tier 4 expenses to track your Buffer score.
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -517,3 +516,5 @@ export function DashboardCharts() {
         </div>
     );
 }
+
+    
