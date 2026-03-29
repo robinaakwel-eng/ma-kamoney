@@ -83,95 +83,72 @@
 }
 
 @media print {
-  /* Step 1: Hide absolutely everything */
-  body * {
+  /* 1. Make the standard app UI invisible, but keep the React tree alive */
+  body {
     visibility: hidden !important;
+    background: white !important;
   }
-  
-  /* Step 2: Show ONLY the report content */
+
+  /* 2. Pull the modal out of the document flow and force it to the top left of the paper */
+  .print-statement-wrapper,
+  .print-modal-overlay { /* .print-modal-overlay is for Reports */
+    visibility: visible !important;
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    background: white !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    z-index: 99999 !important;
+  }
+
+  /* 3. Use display:none to completely delete the internal modal UI from the printer's memory */
+  .print-statement-toolbar,
+  .print-statement-notes,
+  .print-hide { /* .print-hide is from the report toolbar */
+    display: none !important;
+  }
+
+  /* 4. Allow the scroll container to expand fully on paper */
+  .print-statement-scroll,
+  .print-preview-wrapper { /* .print-preview-wrapper is from reports */
+    overflow: visible !important;
+    height: auto !important;
+    background: white !important;
+    padding: 0 !important;
+  }
+
+  /* 5. Force the actual content container and ALL its children to render */
+  #printable-statement-content,
+  #printable-statement-content *,
   #printable-report-content,
   #printable-report-content * {
     visibility: visible !important;
   }
   
-  /* Step 3: Position the report to fill the page */
+  #printable-statement-content,
   #printable-report-content {
-    position: absolute !important;
-    top: 0 !important;
-    left: 0 !important;
-    width: 100% !important;
-    background: white !important;
-    padding: 0 !important;
-    margin: 0 !important;
+    display: block !important;
+    position: static !important;
+    color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
     box-shadow: none !important;
     border-radius: 0 !important;
   }
 
-  .print-preview-wrapper {
-    position: static !important;
-    overflow: visible !important;
-    height: auto !important;
-  }
-
-  .print-modal-overlay {
-    position: static !important;
-    overflow: visible !important;
-    height: auto !important;
-    background: white !important;
-  }
-
-  /* Step 4: Page settings */
-  @page {
-    margin: 15mm;
-    size: A4;
-    background: white;
-  }
-
-  /* Step 5: Ensure white background everywhere */
-  html, body {
-    background: white !important;
-  }
-
-  #printable-statement-content, #printable-statement-content * {
-    visibility: visible !important;
-  }
-  #printable-statement-content {
-    position: absolute !important;
-    top: 0 !important;
-    left: 0 !important;
-    width: 100% !important;
-    background: white !important;
-  }
-
+  /* 6. Kill phantom blank pages and scrollbars */
   html, body {
     height: auto !important;
     min-height: auto !important;
     overflow: visible !important;
-    background: white !important;
   }
   ::-webkit-scrollbar {
     display: none !important;
   }
-  .print-statement-wrapper {
-    position: static !important;
-    overflow: visible !important;
-    height: auto !important;
-    background: white !important;
-  }
-  #printable-statement-content {
-    position: static !important;
-    visibility: visible !important;
-    width: 100% !important;
-    background: white !important;
-    padding: 0 !important;
-    margin: 0 !important;
-    box-shadow: none !important;
-    border-radius: 0 !important;
-  }
-  #printable-statement-content * {
-    visibility: visible !important;
-  }
-  body > *:not(.print-statement-wrapper) {
-    display: none !important;
+
+  @page {
+    margin: 15mm;
   }
 }

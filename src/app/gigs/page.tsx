@@ -629,11 +629,11 @@ function GigManagementPageContents() {
               <div className="print-statement-wrapper fixed inset-0 z-[9999] bg-black/80 flex flex-col print:bg-white" onClick={() => { setStatementClient(null); setPrintOrientation('portrait'); }}>
                 <style>{`@media print { @page { size: A4 ${printOrientation}; margin: 15mm; } }`}</style>
                 <div 
-                  className="print:hidden bg-slate-900 border-b border-slate-700 px-6 py-3 flex justify-between items-center flex-shrink-0"
+                  className="print:hidden bg-slate-900 border-b border-slate-700 px-6 py-3 flex justify-between items-center flex-shrink-0 print-statement-toolbar"
                   onClick={e => e.stopPropagation()}
                 >
                   <div className="flex items-center gap-6">
-                    <div>
+                    <div className="print-statement-notes">
                         <h2 className="text-white font-bold">Statement Preview for {statementClient.name}</h2>
                         <Textarea 
                             placeholder="Add payment distribution notes..."
@@ -662,7 +662,7 @@ function GigManagementPageContents() {
                   </div>
                 </div>
                 <div 
-                  className="flex-1 overflow-y-auto bg-gray-100 p-6 print:p-0"
+                  className="flex-1 overflow-y-auto bg-gray-100 p-6 print:p-0 print-statement-scroll"
                   onClick={e => e.stopPropagation()}
                 >
                   <PrintableStatement 

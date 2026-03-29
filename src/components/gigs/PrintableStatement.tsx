@@ -19,7 +19,7 @@ const PrintableStatement = ({ clientName, gigs, totalOutstanding, statementNotes
   let runningBalance = 0;
 
   return (
-    <div id="printable-statement-content" style={{ background: 'white', color: 'black', width: '100%' }}>
+    <div id="printable-statement-content" style={{ background: 'white', color: 'black', width: '100%', display: 'block' }}>
       {/* Header */}
       <header className="flex justify-between items-start pb-4 border-b-2 border-gray-800 break-inside-avoid mb-8" style={{ pageBreakInside: 'avoid' }}>
         <div>
