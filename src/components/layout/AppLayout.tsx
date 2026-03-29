@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Briefcase, Home, PieChart, Receipt, Wallet, Cog, DollarSign, Menu, X } from 'lucide-react';
+import { Briefcase, Home, PieChart, Receipt, Wallet, Cog, DollarSign, Menu, X, Users } from 'lucide-react';
 
 import { useFinancials } from '@/contexts/FinancialContext';
 import { FullScreenLoader } from '../shared/FullScreenLoader';
@@ -12,6 +12,7 @@ const navItems = [
   { href: '/', icon: Home, label: 'Dashboard' },
   { href: '/cash-flow', icon: Wallet, label: 'Cash Flow & Gigs' },
   { href: '/gigs', icon: Briefcase, label: 'Gig Management' },
+  { href: '/clients', icon: Users, label: 'Clients' },
   { href: '/expenses', icon: Receipt, label: 'Expenses' },
   { href: '/incomes', icon: DollarSign, label: 'Incomes' },
   { href: '/reports', icon: PieChart, label: 'Reports' },
