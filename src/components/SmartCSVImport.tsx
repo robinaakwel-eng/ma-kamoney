@@ -48,81 +48,105 @@ export function SmartCSVImport() {
             return;
         }
 
+        // PRE-PARSE GUARD
+        const isCsvExtension = selectedFile.name.toLowerCase().endsWith('.csv');
+        const isCsvType = selectedFile.type === 'text/csv' || selectedFile.type === 'text/plain' || selectedFile.type === 'application/vnd.ms-excel' || selectedFile.type === '';
+        
+        if (!isCsvExtension || !isCsvType) {
+            setIsImporting(false);
+            toast({
+                variant: 'destructive',
+                title: 'Invalid File Format',
+                description: 'Only .csv files are supported. Please select a valid CSV file.',
+            });
+            return;
+        }
+
         setIsImporting(true);
 
-        const reader = new FileReader();
-        reader.onload = async (event) => {
-            try {
-                const csvText = event.target?.result as string;
-                const data = parseCSV(csvText);
+        try {
+            const csvText = await new Promise<string>((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (event) => resolve(event.target?.result as string);
+                reader.onerror = () => reject(new Error("Failed to read the file. The file may be corrupted or unreadable."));
+                reader.readAsText(selectedFile);
+            });
 
-                if (data.length === 0) {
-                    throw new Error("CSV is empty or invalid.");
-                }
+            const data = parseCSV(csvText);
 
-                const batch = writeBatch(db);
-                const expensesColRef = collection(db, `users/${user.uid}/expenses`);
-
-                let processedCount = 0;
-                for (const row of data) {
-                    if (!row.ID || !row.Amount || !row.Date || !row.Category) {
-                        console.warn('Skipping invalid row:', row);
-                        continue;
-                    }
-                    
-                    const safeAmount = sanitizeAmount(row.Amount);
-                    const safeDate = sanitizeDate(row.Date);
-                    const safeCategory = sanitizeString(row.Category);
-                    const safeDescription = sanitizeString(row.Description);
-                    const newTier = assignTier(safeCategory);
-                    const docId = sanitizeString(row.ID);
-
-                    if (!docId) {
-                        console.warn('Skipping row with empty ID:', row);
-                        continue;
-                    }
-
-                    const expenseDocRef = doc(expensesColRef, docId);
-                    
-                    const expenseData = {
-                        userId: user.uid,
-                        amount: safeAmount,
-                        date: safeDate,
-                        category: safeCategory,
-                        description: safeDescription,
-                        tier: newTier,
-                        createdAt: new Date().toISOString(),
-                        updatedAt: new Date().toISOString(),
-                    };
-
-                    batch.set(expenseDocRef, expenseData, { merge: true });
-                    processedCount++;
-                }
-
-                if(processedCount === 0) {
-                    throw new Error("No valid rows found to import. Check CSV headers and content.");
-                }
-
-                await batch.commit();
-
-                toast({
-                    title: 'Import Successful',
-                    description: `Successfully imported and sanitized ${processedCount} expenses.`,
-                });
-
-            } catch (error: any) {
-                console.error("Import failed:", error);
-                toast({
-                    variant: 'destructive',
-                    title: 'Import Failed',
-                    description: error.message || 'An unknown error occurred during import.',
-                });
-            } finally {
-                setIsImporting(false);
+            if (data.length === 0) {
+                throw new Error("The CSV file appears to be empty or has an invalid structure.");
             }
-        };
 
-        reader.readAsText(selectedFile);
+            // ROW VALIDATION
+            const firstRow = data[0];
+            const requiredColumns = ['ID', 'Date', 'Amount', 'Category'];
+            const missingColumns = requiredColumns.filter(col => !(col in firstRow));
+            
+            if (missingColumns.length > 0) {
+                throw new Error(`CSV is missing required columns: ${missingColumns.join(', ')}. Please ensure your header row is exactly: ID, Date, Amount, Category, Description.`);
+            }
+
+            const batch = writeBatch(db);
+            const expensesColRef = collection(db, `users/${user.uid}/expenses`);
+
+            let processedCount = 0;
+            for (const row of data) {
+                if (!row.ID || !row.Amount || !row.Date || !row.Category) {
+                    console.warn('Skipping invalid row:', row);
+                    continue;
+                }
+                
+                const safeAmount = sanitizeAmount(row.Amount);
+                const safeDate = sanitizeDate(row.Date);
+                const safeCategory = sanitizeString(row.Category);
+                const safeDescription = sanitizeString(row.Description);
+                const newTier = assignTier(safeCategory);
+                const docId = sanitizeString(row.ID);
+
+                if (!docId) {
+                    console.warn('Skipping row with empty ID:', row);
+                    continue;
+                }
+
+                const expenseDocRef = doc(expensesColRef, docId);
+                
+                const expenseData = {
+                    userId: user.uid,
+                    amount: safeAmount,
+                    date: safeDate,
+                    category: safeCategory,
+                    description: safeDescription,
+                    tier: newTier,
+                    createdAt: new Date().toISOString(),
+                    updatedAt: new Date().toISOString(),
+                };
+
+                batch.set(expenseDocRef, expenseData, { merge: true });
+                processedCount++;
+            }
+
+            if(processedCount === 0) {
+                throw new Error("No valid rows found to import. All rows were skipped due to missing required data.");
+            }
+
+            await batch.commit();
+
+            toast({
+                title: 'Import Successful',
+                description: `Successfully imported and sanitized ${processedCount} expenses.`,
+            });
+
+        } catch (error: any) {
+            console.error("Import failed:", error);
+            toast({
+                variant: 'destructive',
+                title: 'Import Failed',
+                description: error.message || 'An unknown error occurred during import.',
+            });
+        } finally {
+            setIsImporting(false);
+        }
     };
 
     return (

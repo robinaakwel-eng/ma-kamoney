@@ -18,7 +18,8 @@ const toExpense = (doc: QueryDocumentSnapshot<DocumentData>): Expense => {
     category: sanitizeString(data.category),
     date: sanitizeDate(data.date),
     description: sanitizeString(data.description),
-    tier: sanitizeTier(data.tier),
+    // tier is optional / deprecated — read it if present for historical records
+    ...(data.tier !== undefined && { tier: sanitizeString(data.tier) }),
   };
 };
 
@@ -103,6 +104,7 @@ interface FinancialContextType {
   tier2Total: number;
   tier3Total: number;
   pendingReceivables: number;
+  monthlyCategoryTotals: Record<string, number>;
   totalSalary: number;
   totalTips: number;
   totalBusinessRevenue: number;
@@ -117,7 +119,7 @@ interface FinancialContextType {
   deleteIncome: (id: string) => Promise<void>;
   updateIncome: (id: string, updates: Partial<Pick<Income, 'amount' | 'source' | 'date' | 'notes'>>) => Promise<void>;
   deleteExpense: (id: string) => Promise<void>;
-  updateExpense: (id: string, updates: Partial<Pick<Expense, 'amount' | 'category' | 'date' | 'tier' | 'description'>>) => Promise<void>;
+  updateExpense: (id: string, updates: Partial<Pick<Expense, 'amount' | 'category' | 'date' | 'description'>>) => Promise<void>;
 }
 
 const FinancialContext = createContext<FinancialContextType | undefined>(undefined);
@@ -161,6 +163,22 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
     }
     return { totalSalary: salary, totalTips: tips, totalBusinessRevenue: businessRev };
   }, [income]);
+
+  const monthlyCategoryTotals = useMemo(() => {
+    const totals: Record<string, number> = {};
+    const now = new Date();
+    const currentMonth = now.getMonth();
+    const currentYear = now.getFullYear();
+    for (const expense of expenses) {
+      if (!expense.date) continue;
+      const d = new Date(expense.date);
+      if (d.getMonth() === currentMonth && d.getFullYear() === currentYear) {
+        const cat = expense.category || 'Uncategorized';
+        totals[cat] = (totals[cat] || 0) + expense.amount;
+      }
+    }
+    return totals;
+  }, [expenses]);
 
   const allocateClientPayment = useCallback(async (
     clientName: string,
@@ -470,14 +488,13 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
     }
   }, [user, toast]);
 
-  const updateExpense = useCallback(async (id: string, updates: Partial<Pick<Expense, 'amount' | 'category' | 'date' | 'tier' | 'description'>>) => {
+  const updateExpense = useCallback(async (id: string, updates: Partial<Pick<Expense, 'amount' | 'category' | 'date' | 'description'>>) => {
       if (!user?.uid) throw new Error("User not authenticated.");
 
       const sanitized: { [key: string]: any } = {};
       if (updates.amount !== undefined) sanitized.amount = sanitizeAmount(updates.amount);
       if (updates.date !== undefined) sanitized.date = sanitizeDate(updates.date);
-      if (updates.category !== undefined) sanitized.category = sanitizeString(updates.category, "Uncategorized");
-      if (updates.tier !== undefined) sanitized.tier = sanitizeTier(updates.tier);
+      if (updates.category !== undefined) sanitized.category = sanitizeString(updates.category) || 'Uncategorized';
       if (updates.description !== undefined) sanitized.description = sanitizeString(updates.description);
       
       if (Object.keys(sanitized).length === 0) return;
@@ -518,7 +535,7 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
           const incomeSnap = await getDocs(q);
           
           if (!incomeSnap.empty) {
-            let bestMatch = null;
+            let bestMatch: any = null;
             let smallestDiff = Infinity;
             const paymentDate = new Date(payment.date).getTime();
 
@@ -611,7 +628,7 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
 
   const value = useMemo(() => ({
     expenses, income, gigs, businesses, clientCredits, isLoadingFinancials,
-    totalExpenses, tier1Total, tier2Total, tier3Total, pendingReceivables,
+    totalExpenses, tier1Total, tier2Total, tier3Total, pendingReceivables, monthlyCategoryTotals,
     totalSalary, totalTips, totalBusinessRevenue,
     recordGigPayment, 
     allocateClientPayment,
@@ -627,7 +644,7 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
     migrateGigPaymentLinks,
   }), [
     expenses, income, gigs, businesses, clientCredits, isLoadingFinancials, 
-    totalExpenses, tier1Total, tier2Total, tier3Total, pendingReceivables, 
+    totalExpenses, tier1Total, tier2Total, tier3Total, pendingReceivables, monthlyCategoryTotals,
     totalSalary, totalTips, totalBusinessRevenue,
     recordGigPayment, allocateClientPayment, toggleGigFaultStatus, updateGig, deleteGig, updateGigPayment, deleteGigPayment,
     deleteIncome, updateIncome, deleteExpense, updateExpense, migrateGigPaymentLinks

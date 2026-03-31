@@ -20,14 +20,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import Link from 'next/link';
 import { sanitizeAmount } from '@/lib/sanitizers';
-import { MBMAllocator } from '@/components/MBMAllocator';
 
 // Schemas
 const expenseSchema = z.object({
   amount: z.coerce.number().positive({ message: 'Amount must be positive.' }),
   date: z.coerce.date(),
   category: z.string().min(1, { message: 'Category is required.' }),
-  tier: z.string().min(1, { message: 'Category is required.' }),
   description: z.string().optional(),
 });
 
@@ -61,7 +59,6 @@ function ExpenseForm() {
       amount: '' as any,
       date: new Date(),
       category: '',
-      tier: '',
       description: '',
     },
   });
@@ -76,15 +73,12 @@ function ExpenseForm() {
       await addExpense(user.uid, {
         ...values,
         date: values.date.toISOString(),
-        // Store the chosen category in both fields for backward-compat
-        tier: values.category,
       });
       toast({ title: 'Success', description: 'Expense has been logged.' });
       form.reset({
         amount: '' as any,
         date: new Date(),
         category: '',
-        tier: '',
         description: '',
       });
     } catch (error) {
@@ -253,8 +247,6 @@ function IncomeForm() {
             <FormMessage />
           </FormItem>
         )} />
-
-        <MBMAllocator amount={numericAmount} />
 
         <Button type="submit" disabled={isSubmitting} className="w-full sm:w-auto">
           {isSubmitting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving...</> : 'Log Income'}

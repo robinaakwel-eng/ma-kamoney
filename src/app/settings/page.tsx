@@ -1,9 +1,9 @@
 
 'use client';
 
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { useAuthContext } from '@/contexts/AuthContext';
-import { useSettings, type MBMTargets, type ExpenseCategories, type Settings } from '@/contexts/SettingsContext';
+import { useSettings, type Settings } from '@/contexts/SettingsContext';
 import { useFinancials } from '@/contexts/FinancialContext';
 import { useToast } from '@/hooks/use-toast';
 import { db } from '@/lib/firebase';
@@ -14,9 +14,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Loader2, Save, CheckCircle, AlertTriangle, X, Download, Trash2, Plus } from "lucide-react";
+import { Loader2, Save, CheckCircle, X, Download, Trash2, Plus } from "lucide-react";
 import { FullScreenLoader } from '@/components/shared/FullScreenLoader';
 
 
@@ -63,116 +62,173 @@ function SettingsInput({ label, value, onSave, ...props }: { label: string, valu
     );
 }
 
-function MBMCard() {
+function SpendingCategoriesCard() {
     const { settings, updateSettings } = useSettings();
-    const [targets, setTargets] = useState<MBMTargets>(settings.mbmTargets);
-    const [isSaving, setIsSaving] = useState(false);
 
-    useEffect(() => {
-        setTargets(settings.mbmTargets);
-    }, [settings.mbmTargets]);
+    // ── Category chip state ──────────────────────────────────────────────────
+    const [newCategory, setNewCategory] = useState("");
 
-    const total = useMemo(() => Object.values(targets).reduce((sum, val) => sum + Number(val || 0), 0), [targets]);
-    const isBalanced = total === 100;
-
-    const handleSave = async () => {
-        if (!isBalanced) return;
-        setIsSaving(true);
-        await updateSettings({ mbmTargets: targets });
-        setIsSaving(false);
+    const handleAddCategory = async () => {
+        const trimmed = newCategory.trim();
+        if (!trimmed || settings.spendingCategories.includes(trimmed)) {
+            setNewCategory("");
+            return;
+        }
+        await updateSettings({ spendingCategories: [...settings.spendingCategories, trimmed] });
+        setNewCategory("");
     };
 
-    const handleTargetChange = (key: keyof MBMTargets, value: string) => {
-        const numValue = Number(value);
-        setTargets(prev => ({ ...prev, [key]: isNaN(numValue) ? 0 : numValue }));
+    const handleRemoveCategory = async (cat: string) => {
+        const updated = settings.spendingCategories.filter(c => c !== cat);
+        // Also prune the removed category from budgets
+        const updatedBudgets = { ...settings.categoryBudgets };
+        delete updatedBudgets[cat];
+        await updateSettings({ spendingCategories: updated, categoryBudgets: updatedBudgets });
+    };
+
+    // ── Budget targets state — mirrors settings.categoryBudgets reactively ──
+    // Store as strings so the input can be blank (empty string = unset)
+    const [localBudgets, setLocalBudgets] = useState<Record<string, string>>(() =>
+        Object.fromEntries(
+            settings.spendingCategories.map(cat => [
+                cat,
+                settings.categoryBudgets[cat] > 0 ? String(settings.categoryBudgets[cat]) : "",
+            ])
+        )
+    );
+    const [isSaving, setIsSaving] = useState(false);
+    const [justSaved, setJustSaved] = useState(false);
+
+    // Keep local budget inputs in sync when spendingCategories or categoryBudgets change
+    useEffect(() => {
+        setLocalBudgets(
+            Object.fromEntries(
+                settings.spendingCategories.map(cat => [
+                    cat,
+                    settings.categoryBudgets[cat] > 0 ? String(settings.categoryBudgets[cat]) : "",
+                ])
+            )
+        );
+    }, [settings.spendingCategories, settings.categoryBudgets]);
+
+    const handleBudgetChange = (cat: string, val: string) => {
+        setLocalBudgets(prev => ({ ...prev, [cat]: val }));
+    };
+
+    const handleSaveBudgets = async () => {
+        setIsSaving(true);
+        // Only write values > 0; leave unset categories out of the record
+        const budgetsToSave: Record<string, number> = {};
+        for (const cat of settings.spendingCategories) {
+            const num = Number(localBudgets[cat]);
+            if (!isNaN(num) && num > 0) {
+                budgetsToSave[cat] = num;
+            }
+        }
+        try {
+            await updateSettings({ categoryBudgets: budgetsToSave });
+            setJustSaved(true);
+            setTimeout(() => setJustSaved(false), 2000);
+        } catch (error) {
+            console.error('Save budget targets failed:', error);
+            // updateSettings already shows a destructive toast on error
+        } finally {
+            setIsSaving(false);
+        }
     };
 
     return (
         <Card className="bg-slate-900/50 border border-slate-700 rounded-xl">
             <CardHeader>
-                <CardTitle>MBM Targets</CardTitle>
-                <CardDescription>Customize your Mind-Body-Milestones allocation targets. The total must equal 100%.</CardDescription>
+                <CardTitle>Spending Categories &amp; Budget Targets</CardTitle>
+                <CardDescription>
+                    Manage your active spending categories and set monthly UGX limits per category.
+                    These targets power the Budget Health dashboard.
+                </CardDescription>
             </CardHeader>
-            <CardContent className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                    <Label>Fixed (Body) %</Label>
-                    <Input type="number" value={targets.fixed} onChange={e => handleTargetChange('fixed', e.target.value)} />
+            <CardContent className="space-y-8">
+
+                {/* ── Category Chip Manager ── */}
+                <div className="space-y-3">
+                    <h3 className="text-sm font-semibold text-slate-300">Active Categories</h3>
+                    <div className="flex flex-wrap gap-2">
+                        {settings.spendingCategories.map(cat => (
+                            <div
+                                key={cat}
+                                className="flex items-center gap-1 bg-slate-700 text-slate-200 text-xs font-medium pl-3 pr-1.5 py-1 rounded-full"
+                            >
+                                {cat}
+                                <button
+                                    onClick={() => handleRemoveCategory(cat)}
+                                    className="hover:bg-red-500/50 rounded-full p-0.5 transition-colors"
+                                    aria-label={`Remove ${cat}`}
+                                >
+                                    <X className="h-3 w-3" />
+                                </button>
+                            </div>
+                        ))}
+                        {settings.spendingCategories.length === 0 && (
+                            <p className="text-sm text-slate-500 italic">No categories yet.</p>
+                        )}
+                    </div>
+                    <div className="flex gap-2 max-w-sm">
+                        <Input
+                            value={newCategory}
+                            onChange={e => setNewCategory(e.target.value)}
+                            onKeyDown={e => e.key === 'Enter' && handleAddCategory()}
+                            placeholder="Add new category…"
+                            className="bg-slate-950 border-slate-700"
+                        />
+                        <Button onClick={handleAddCategory} size="icon" aria-label="Add category">
+                            <Plus className="h-4 w-4" />
+                        </Button>
+                    </div>
                 </div>
-                <div className="space-y-2">
-                    <Label>Investments (Future) %</Label>
-                    <Input type="number" value={targets.investments} onChange={e => handleTargetChange('investments', e.target.value)} />
-                </div>
-                <div className="space-y-2">
-                    <Label>Savings/Buffer (Mind) %</Label>
-                    <Input type="number" value={targets.buffer} onChange={e => handleTargetChange('buffer', e.target.value)} />
-                </div>
-                <div className="space-y-2">
-                    <Label>Expendable %</Label>
-                    <Input type="number" value={targets.expendable} onChange={e => handleTargetChange('expendable', e.target.value)} />
-                </div>
-            </CardContent>
-            <CardFooter className="flex-col items-start gap-4">
-                {isBalanced ? (
-                    <Alert variant="default" className="border-emerald-500/50 bg-emerald-900/20 text-emerald-300">
-                        <CheckCircle className="h-4 w-4 !text-emerald-400" />
-                        <AlertTitle>Targets Balanced</AlertTitle>
-                        <AlertDescription>Your MBM targets add up to 100%.</AlertDescription>
-                    </Alert>
-                ) : (
-                    <Alert variant="destructive">
-                        <AlertTriangle className="h-4 w-4" />
-                        <AlertTitle>Imbalance Detected</AlertTitle>
-                        <AlertDescription>Your targets add up to {total}%. They must equal 100%.</AlertDescription>
-                    </Alert>
+
+                {/* ── Budget Targets ── */}
+                {settings.spendingCategories.length > 0 && (
+                    <div className="space-y-4">
+                        <h3 className="text-sm font-semibold text-slate-300">Monthly Budget Targets (UGX)</h3>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            {settings.spendingCategories.map(cat => (
+                                <div key={cat} className="space-y-1.5">
+                                    <Label htmlFor={`budget-${cat}`} className="text-slate-400 text-xs">{cat}</Label>
+                                    <div className="relative">
+                                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-500 pointer-events-none">
+                                            UGX
+                                        </span>
+                                        <Input
+                                            id={`budget-${cat}`}
+                                            type="number"
+                                            min={0}
+                                            placeholder="No limit set"
+                                            value={localBudgets[cat] ?? ""}
+                                            onChange={e => handleBudgetChange(cat, e.target.value)}
+                                            className="bg-slate-950 border-slate-700 pl-12"
+                                        />
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
                 )}
-                <Button onClick={handleSave} disabled={!isBalanced || isSaving}>
-                    {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                    Save MBM Targets
+            </CardContent>
+            <CardFooter>
+                <Button
+                    onClick={handleSaveBudgets}
+                    disabled={isSaving || settings.spendingCategories.length === 0}
+                >
+                    {isSaving ? (
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : justSaved ? (
+                        <CheckCircle className="mr-2 h-4 w-4 text-emerald-400" />
+                    ) : (
+                        <Save className="mr-2 h-4 w-4" />
+                    )}
+                    {isSaving ? 'Saving…' : justSaved ? 'Saved!' : 'Save Budget Targets'}
                 </Button>
             </CardFooter>
         </Card>
-    );
-}
-
-function CategoryManager({ tier, title, categories }: { tier: keyof ExpenseCategories, title: string, categories: string[] }) {
-    const { settings, updateSettings } = useSettings();
-    const [newCategory, setNewCategory] = useState("");
-
-    const handleAdd = async () => {
-        if (!newCategory.trim() || categories.includes(newCategory.trim())) {
-            setNewCategory("");
-            return;
-        }
-        const updatedCategories = [...categories, newCategory.trim()];
-        await updateSettings({ expenseCategories: { ...settings.expenseCategories, [tier]: updatedCategories } });
-        setNewCategory("");
-    };
-
-    const handleRemove = async (categoryToRemove: string) => {
-        const updatedCategories = categories.filter(c => c !== categoryToRemove);
-        await updateSettings({ expenseCategories: { ...settings.expenseCategories, [tier]: updatedCategories } });
-    };
-
-    return (
-        <AccordionItem value={tier}>
-            <AccordionTrigger>{title}</AccordionTrigger>
-            <AccordionContent className="space-y-4">
-                <div className="flex flex-wrap gap-2">
-                    {categories.map(cat => (
-                        <div key={cat} className="flex items-center gap-1 bg-slate-700 text-slate-200 text-xs font-medium pl-2 pr-1 py-0.5 rounded-full">
-                            {cat}
-                            <button onClick={() => handleRemove(cat)} className="hover:bg-red-500/50 rounded-full p-0.5">
-                                <X className="h-3 w-3" />
-                            </button>
-                        </div>
-                    ))}
-                </div>
-                <div className="flex gap-2">
-                    <Input value={newCategory} onChange={e => setNewCategory(e.target.value)} placeholder="Add new category..." />
-                    <Button onClick={handleAdd} size="icon"><Plus className="h-4 w-4" /></Button>
-                </div>
-            </AccordionContent>
-        </AccordionItem>
     );
 }
 
@@ -360,22 +416,7 @@ export default function SettingsPage() {
                 </CardContent>
             </Card>
 
-            <MBMCard />
-            
-            <Card className="bg-slate-900/50 border border-slate-700 rounded-xl">
-                <CardHeader>
-                    <CardTitle>Expense Categories</CardTitle>
-                    <CardDescription>Manage the categories for each expense tier.</CardDescription>
-                </CardHeader>
-                <CardContent>
-                    <Accordion type="single" collapsible className="w-full">
-                        <CategoryManager tier="tier1" title="Tier 1 (Fixed)" categories={settings.expenseCategories.tier1} />
-                        <CategoryManager tier="tier2" title="Tier 2 (Discretionary)" categories={settings.expenseCategories.tier2} />
-                        <CategoryManager tier="tier3" title="Tier 3 (Investment/One-time)" categories={settings.expenseCategories.tier3} />
-                        <CategoryManager tier="tier4" title="Tier 4 (Buffer & Savings)" categories={settings.expenseCategories.tier4} />
-                    </Accordion>
-                </CardContent>
-            </Card>
+            <SpendingCategoriesCard />
             
             <Card className="bg-slate-900/50 border border-slate-700 rounded-xl">
                 <CardHeader>

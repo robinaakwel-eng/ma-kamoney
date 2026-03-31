@@ -23,7 +23,7 @@ import { Loader2, AlertCircle, Pencil, Trash2, FileText, Printer, X } from 'luci
 import { sanitizeAmount } from '@/lib/sanitizers';
 import { isoToLocalDate } from '@/lib/dateUtils';
 import type { Gig, Payment } from '@/types';
-import { MBMAllocator } from '@/components/MBMAllocator';
+
 import { cn } from '@/lib/utils';
 import {
   Table,
@@ -543,7 +543,6 @@ function GigManagementPageContents() {
                                                                             <div className="space-y-2"><Label htmlFor={`pay-amount-${p.id}`} className="text-xs">Amount</Label><Input id={`pay-amount-${p.id}`} type="number" value={editPayAmount} onChange={e => setEditPayAmount(e.target.value)} /></div>
                                                                             <div className="space-y-2"><Label htmlFor={`pay-date-${p.id}`} className="text-xs">Date</Label><Input id={`pay-date-${p.id}`} type="date" value={editPayDate} onChange={e => setEditPayDate(e.target.value)} /></div>
                                                                             <div className="space-y-2"><Label htmlFor={`pay-note-${p.id}`} className="text-xs">Note</Label><Input id={`pay-note-${p.id}`} value={editPayNote} onChange={e => setEditPayNote(e.target.value)} /></div>
-                                                                            <MBMAllocator amount={sanitizeAmount(editPayAmount)} title="MBM Recalculation" subtitle="Updated routing for this payment" compact={true} />
                                                                             <div className="flex gap-2 justify-end"><Button variant="ghost" size="sm" onClick={handleCancelPaymentEdit} disabled={isSubmittingPayEdit}>Cancel</Button><Button size="sm" onClick={handleUpdatePayment} disabled={isSubmittingPayEdit}>{isSubmittingPayEdit ? <Loader2 className="h-4 w-4 animate-spin"/> : 'Save'}</Button></div>
                                                                         </div>
                                                                     ) : (
@@ -616,7 +615,6 @@ function GigManagementPageContents() {
                         <div className="grid grid-cols-4 items-center gap-4"><Label htmlFor="amount" className="text-right">Amount</Label><Input id="amount" type="number" value={paymentAmount} onChange={(e) => setPaymentAmount(e.target.value)} className="col-span-3" placeholder="0.00" /></div>
                         <div className="grid grid-cols-4 items-center gap-4"><Label htmlFor="date" className="text-right">Date</Label><Input id="date" type="date" value={paymentDate} onChange={(e) => setPaymentDate(e.target.value)} className="col-span-3" /></div>
                         <div className="grid grid-cols-4 items-center gap-4"><Label htmlFor="note" className="text-right">Note</Label><Input id="note" value={paymentNote} onChange={(e) => setPaymentNote(e.target.value)} className="col-span-3" placeholder="(Optional)" /></div>
-                        <MBMAllocator amount={sanitizeAmount(paymentAmount)} title="MBM Milestone Split" subtitle="Route this gig payment to your four buckets" compact={true} />
                     </form>
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={handleClosePaymentModal} disabled={isSubmittingPayment}>Cancel</Button>

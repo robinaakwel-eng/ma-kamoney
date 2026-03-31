@@ -29,9 +29,16 @@ export interface Settings {
     userAddress: string;
     userPhone: string;
     currency: string;
+    // @deprecated — MBM tier system. Kept for legacy report compatibility.
     mbmTargets: MBMTargets;
+    // @deprecated — Tier-based categories. Kept for legacy compat.
     expenseCategories: ExpenseCategories;
+    // @deprecated — Old flat list alias. Use spendingCategories instead.
     flatExpenseCategories: string[];
+    // NEW: Active spending categories (replaces tier system)
+    spendingCategories: string[];
+    // NEW: Per-category budget targets (replaces mbmTargets percentages)
+    categoryBudgets: Record<string, number>;
 }
 
 const DEFAULT_SETTINGS: Settings = {
@@ -42,19 +49,35 @@ const DEFAULT_SETTINGS: Settings = {
     userAddress: '',
     userPhone: '',
     currency: 'UGX',
+    // @deprecated legacy MBM targets — kept for report backward compat
     mbmTargets: {
         fixed: 50,
         investments: 20,
         buffer: 15,
         expendable: 15
     },
+    // @deprecated legacy tier categories
     expenseCategories: {
         tier1: ['Rent/Mortgage', 'Utilities', 'Groceries', 'Family & Black Tax', 'Insurance'],
         tier2: ['Transportation', 'Dining Out', 'Entertainment', 'Shopping', 'Miscellaneous'],
         tier3: ['Health & Wellness', 'Education', 'Business Investment', 'Debt Repayment'],
         tier4: ["Emergency Fund Transfer", "Savings Account Transfer", "Buffer Transfer", "Sinking Fund"]
     },
+    // @deprecated — use spendingCategories
     flatExpenseCategories: ['Housing', 'Food', 'Transport', 'Savings', 'Fun', 'Family', 'Business Costs', 'Miscellaneous'],
+    // NEW active spending categories
+    spendingCategories: ['Housing', 'Food', 'Transport', 'Savings', 'Fun', 'Family', 'Business Costs', 'Miscellaneous'],
+    // NEW per-category budget placeholders (0 = unset)
+    categoryBudgets: {
+        Housing: 0,
+        Food: 0,
+        Transport: 0,
+        Savings: 0,
+        Fun: 0,
+        Family: 0,
+        'Business Costs': 0,
+        Miscellaneous: 0,
+    },
 };
 
 interface SettingsContextValue {
@@ -108,11 +131,17 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
                     mbmTargets: { ...DEFAULT_SETTINGS.mbmTargets, ...storedData.mbmTargets },
                     expenseCategories: { ...DEFAULT_SETTINGS.expenseCategories, ...storedData.expenseCategories },
                     flatExpenseCategories: storedData.flatExpenseCategories ?? DEFAULT_SETTINGS.flatExpenseCategories,
+                    // Prefer stored spendingCategories; fall back to flatExpenseCategories for migration
+                    spendingCategories: storedData.spendingCategories ?? storedData.flatExpenseCategories ?? DEFAULT_SETTINGS.spendingCategories,
+                    categoryBudgets: { ...DEFAULT_SETTINGS.categoryBudgets, ...storedData.categoryBudgets },
                 }));
             } else {
-                // If no settings doc exists, create one with default values
-                await setDoc(settingsRef, DEFAULT_SETTINGS);
+                // If no settings doc exists, unblock the UI immediately by setting state first
                 setSettings(DEFAULT_SETTINGS);
+                // Perform setup non-blockingly
+                setDoc(settingsRef, DEFAULT_SETTINGS).catch(err => {
+                    console.warn("Could not save initial settings to DB:", err);
+                });
             }
             setIsLoading(false);
         }, (error) => {

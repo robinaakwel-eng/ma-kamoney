@@ -2,13 +2,13 @@
 
 import { useMemo } from 'react';
 import { useFinancials } from '@/contexts/FinancialContext';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { TrendingUp, TrendingDown, Clock, Wallet } from 'lucide-react';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Wallet, Briefcase, Sparkles, Building2, TrendingDown } from 'lucide-react';
 import { useAuthContext } from '@/contexts/AuthContext';
 import { DashboardCharts } from '@/components/DashboardCharts';
 
 const formatUGX = (amount: number) => {
-  if (typeof amount !== 'number') return `UGX 0`;
+  if (typeof amount !== 'number' || isNaN(amount)) return `UGX 0`;
   return `UGX ${amount.toLocaleString('en-US')}`;
 };
 
@@ -17,51 +17,57 @@ interface MetricCardProps {
   value: string;
   icon: React.ElementType;
   iconColor: string;
+  valueColor?: string;
+  /** Optional small description line below value */
+  sub?: string;
 }
 
-const MetricCard = ({ title, value, icon: Icon, iconColor }: MetricCardProps) => (
+const MetricCard = ({ title, value, icon: Icon, iconColor, valueColor = 'text-foreground', sub }: MetricCardProps) => (
   <Card className="rounded-2xl shadow-sm">
     <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-      <CardTitle className="text-sm font-medium">{title}</CardTitle>
-      <Icon className={`h-4 w-4 ${iconColor}`} />
+      <CardTitle className="text-sm font-medium text-slate-400">{title}</CardTitle>
+      <div className={`flex h-8 w-8 items-center justify-center rounded-lg bg-slate-800 ${iconColor}`}>
+        <Icon className="h-4 w-4" />
+      </div>
     </CardHeader>
     <CardContent>
-      <div className="text-2xl font-bold">{value}</div>
+      <div className={`text-2xl font-bold font-mono ${valueColor}`}>{value}</div>
+      {sub && <p className="text-xs text-slate-500 mt-1">{sub}</p>}
     </CardContent>
   </Card>
 );
 
 export default function DashboardPage() {
   const { user } = useAuthContext();
-  const { expenses, income, gigs, pendingReceivables } = useFinancials();
-  
-  // Time-aware factory and filter setup
-  const createMonthFilter = (month: number, year: number) => (isoDate: string) => {
-    const d = new Date(isoDate);
-    return d.getMonth() === month && d.getFullYear() === year;
-  };
-  
+  const {
+    totalSalary,
+    totalTips,
+    totalBusinessRevenue,
+    totalExpenses,
+  } = useFinancials();
+
   const now = new Date();
-  const currentMonth = now.getMonth();
-  const currentYear = now.getFullYear();
-  const isCurrentMonth = useMemo(() => createMonthFilter(currentMonth, currentYear), [currentMonth, currentYear]);
   const monthName = now.toLocaleString('en-UG', { month: 'long' });
+  const currentYear = now.getFullYear();
 
-  // Monthly Metrics for Cards
-  const monthlyIncome = useMemo(() => income?.filter(item => isCurrentMonth(item.date)).reduce((sum, item) => sum + item.amount, 0) ?? 0, [income, isCurrentMonth]);
-  const monthlyExpenses = useMemo(() => expenses?.filter(item => isCurrentMonth(item.date)).reduce((sum, item) => sum + item.amount, 0) ?? 0, [expenses, isCurrentMonth]);
+  // Total income = all three income streams combined (all-time)
+  const totalIncome = useMemo(
+    () => totalSalary + totalTips + totalBusinessRevenue,
+    [totalSalary, totalTips, totalBusinessRevenue]
+  );
 
-  // All-time Metrics for Net Cash Flow (as per instructions)
-  const allTimeIncome = useMemo(() => income?.reduce((sum, item) => sum + item.amount, 0) ?? 0, [income]);
-  const allTimeExpenses = useMemo(() => expenses?.reduce((sum, item) => sum + item.amount, 0) ?? 0, [expenses]);
-  const netCashFlow = useMemo(() => allTimeIncome - allTimeExpenses, [allTimeIncome, allTimeExpenses]);
-  
+  // Net Cash = All-time income minus all-time expenses
+  const netCash = useMemo(
+    () => totalIncome - totalExpenses,
+    [totalIncome, totalExpenses]
+  );
+
   if (!user) {
     return (
-      <div style={{ 
-        display: 'flex', 
-        alignItems: 'center', 
-        justifyContent: 'center', 
+      <div style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
         height: '100vh',
         background: '#0f0f1a'
       }}>
@@ -85,13 +91,60 @@ export default function DashboardPage() {
         Dashboard
         <span className="text-sm text-slate-400 font-normal ml-2">({monthName} {currentYear})</span>
       </h1>
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <MetricCard title="Net Cash (All-Time)" value={formatUGX(netCashFlow)} icon={Wallet} iconColor="text-purple-500" />
-        <MetricCard title="Realized Income (This Month)" value={formatUGX(monthlyIncome)} icon={TrendingUp} iconColor="text-green-500" />
-        <MetricCard title="Total Spend (This Month)" value={formatUGX(monthlyExpenses)} icon={TrendingDown} iconColor="text-red-500" />
-        <MetricCard title="Pending Receivables" value={formatUGX(pendingReceivables)} icon={Clock} iconColor="text-orange-500" />
+
+      {/* 5-card income stream grid */}
+      <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+
+        {/* Card 1 — Net Cash (all-time income minus all-time expenses) */}
+        <MetricCard
+          title="Net Cash (All-Time)"
+          value={formatUGX(netCash)}
+          icon={Wallet}
+          iconColor={netCash >= 0 ? 'text-emerald-400' : 'text-red-400'}
+          valueColor={netCash >= 0 ? 'text-emerald-400' : 'text-red-400'}
+          sub={`Income: ${formatUGX(totalIncome)}`}
+        />
+
+        {/* Card 2 — Salary */}
+        <MetricCard
+          title="Salary"
+          value={formatUGX(totalSalary)}
+          icon={Briefcase}
+          iconColor="text-blue-400"
+          sub="From salary income entries"
+        />
+
+        {/* Card 3 — Tips & Gigs */}
+        <MetricCard
+          title="Tips & Gigs"
+          value={formatUGX(totalTips)}
+          icon={Sparkles}
+          iconColor="text-amber-400"
+          sub="From tips & gig payouts"
+        />
+
+        {/* Card 4 — Business Revenue */}
+        <MetricCard
+          title="Business Revenue"
+          value={formatUGX(totalBusinessRevenue)}
+          icon={Building2}
+          iconColor="text-purple-400"
+          sub="From business income entries"
+        />
+
+        {/* Card 5 — Total Expenses */}
+        <MetricCard
+          title="Total Expenses"
+          value={formatUGX(totalExpenses)}
+          icon={TrendingDown}
+          iconColor="text-rose-400"
+          valueColor="text-rose-400"
+          sub="All-time spending logged"
+        />
+
       </div>
 
+      {/* Charts — untouched */}
       <DashboardCharts />
     </div>
   );

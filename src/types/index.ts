@@ -2,7 +2,7 @@
 'use client';
 import type { Timestamp } from 'firebase/firestore';
 
-// Kept for backward compatibility with existing MBM reporting components
+// @deprecated — MBM tier system is deprecated. Use `category` (spendingCategories) going forward.
 export type ExpenseTier = 'Tier 1 (Fixed)' | 'Tier 2 (Discretionary)' | 'Tier 3 (Investment/One-time)' | 'Tier 4 (Buffer/Savings)';
 
 export type Expense = {
@@ -12,7 +12,7 @@ export type Expense = {
   category: string;
   date: string; // ISO 8601 string
   description?: string;
-  tier: string; // Accepts legacy ExpenseTier values AND new free-form categories
+  tier?: string; // @deprecated — optional for backward compat with historical data. Use `category` instead.
   createdAt?: string; // ISO 8601 string
   updatedAt?: string; // ISO 8601 string
 };

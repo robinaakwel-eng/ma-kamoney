@@ -58,7 +58,6 @@ export default function ExpensesLedgerPage() {
     const [editAmount, setEditAmount] = useState('');
     const [editCategory, setEditCategory] = useState('');
     const [editDate, setEditDate] = useState('');
-    const [editTier, setEditTier] = useState('');
     const [editDescription, setEditDescription] = useState('');
     
     // Delete State
@@ -77,7 +76,6 @@ export default function ExpensesLedgerPage() {
         setEditAmount(String(entry.amount));
         setEditCategory(entry.category);
         setEditDate(isoToLocalDate(entry.date));
-        setEditTier(entry.tier);
         setEditDescription(entry.description || '');
         setEditError(null);
     };
@@ -101,7 +99,6 @@ export default function ExpensesLedgerPage() {
                 amount: sanitizedAmountVal,
                 category: editCategory,
                 date: editDate,
-                tier: editTier,
                 description: editDescription,
             });
             setEditingExpenseId(null);
@@ -138,9 +135,9 @@ export default function ExpensesLedgerPage() {
             );
         }
 
-        // Filter by Tier
+        // Filter by Category
         if (currentTierFilter !== 'all') {
-            filtered = filtered.filter(exp => exp.tier === currentTierFilter);
+            filtered = filtered.filter(exp => exp.category === currentTierFilter);
         }
 
         // Sort
@@ -169,16 +166,6 @@ export default function ExpensesLedgerPage() {
         return <FullScreenLoader />;
     }
 
-    const getTierBadgeClass = (tier: string) => {
-        switch (tier) {
-            case 'Tier 1 (Fixed)': return 'bg-blue-500/20 text-blue-300 border-blue-500/30';
-            case 'Tier 2 (Discretionary)': return 'bg-amber-500/20 text-amber-300 border-amber-500/30';
-            case 'Tier 3 (Investment/One-time)': return 'bg-purple-500/20 text-purple-300 border-purple-500/30';
-            case 'Tier 4 (Buffer/Savings)': return 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30';
-            default: return 'bg-secondary text-secondary-foreground border-border';
-        }
-    };
-
     const sortOptions = [
         { label: 'Sort: Newest', value: 'date-desc' },
         { label: 'Sort: Oldest', value: 'date-asc' },
@@ -186,13 +173,14 @@ export default function ExpensesLedgerPage() {
         { label: 'Sort: Amount (Low)', value: 'amount-asc' },
     ];
     
-    const filterOptions = [
-        { label: 'All Tiers', value: 'all' },
-        { label: 'Tier 1 (Fixed)', value: 'Tier 1 (Fixed)' },
-        { label: 'Tier 2 (Discretionary)', value: 'Tier 2 (Discretionary)' },
-        { label: 'Tier 3 (Investment/One-time)', value: 'Tier 3 (Investment/One-time)' },
-        { label: 'Tier 4 (Buffer)', value: 'Tier 4 (Buffer/Savings)' },
-    ];
+    // Build filter options from spendingCategories (falls back to flatExpenseCategories for migration)
+    const filterOptions = useMemo(() => [
+        { label: 'All Categories', value: 'all' },
+        ...(settings?.spendingCategories ?? settings?.flatExpenseCategories ?? []).map(cat => ({
+            label: cat,
+            value: cat,
+        }))
+    ], [settings]);
     
     return (
         <main className="space-y-6">
@@ -241,7 +229,7 @@ export default function ExpensesLedgerPage() {
                                     <>
                                         <CardTitle className="truncate pr-4 font-mono text-2xl">{formatUGX(entry.amount)}</CardTitle>
                                         <div className="flex justify-between items-start pt-1">
-                                            <span className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-semibold ${getTierBadgeClass(entry.tier)}`}>
+                                            <span className="inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-semibold bg-secondary text-secondary-foreground border-border">
                                                 {entry.category}
                                             </span>
                                         </div>

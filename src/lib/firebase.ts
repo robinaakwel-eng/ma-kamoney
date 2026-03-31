@@ -1,30 +1,22 @@
 import { initializeApp, getApps, getApp, type FirebaseApp } from 'firebase/app';
-import { getFirestore, enableIndexedDbPersistence, type Firestore } from 'firebase/firestore';
+import { getFirestore, type Firestore } from 'firebase/firestore';
 import { firebaseConfig } from '@/firebase/config';
 
-let app: FirebaseApp;
-let db: Firestore;
+const app: FirebaseApp = !getApps().length ? initializeApp(firebaseConfig) : getApp();
+const db: Firestore = getFirestore(app);
 
 if (typeof window !== 'undefined') {
-  if (!getApps().length) {
-    app = initializeApp(firebaseConfig);
-    db = getFirestore(app);
-
-    try {
-      enableIndexedDbPersistence(db).catch((err) => {
+  import('firebase/firestore').then(({ enableIndexedDbPersistence }) => {
+    if (enableIndexedDbPersistence) {
+      enableIndexedDbPersistence(db).catch((err: any) => {
         if (err.code === 'failed-precondition') {
           console.warn('Firestore persistence failed: multiple tabs open.');
         } else if (err.code === 'unimplemented') {
           console.warn('Firestore persistence not available in this browser.');
         }
       });
-    } catch (err: any) {
-      // Swallow any other errors.
     }
-  } else {
-    app = getApp();
-    db = getFirestore(app);
-  }
+  }).catch(() => {});
 }
 
 export { app, db };
