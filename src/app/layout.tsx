@@ -7,8 +7,8 @@ import { SettingsProvider } from '@/contexts/SettingsContext';
 import { AppLayout } from '@/components/layout/AppLayout';
 
 export const metadata: Metadata = {
-  title: 'Tight Budget 2.0',
-  description: 'Comprehensive cash flow and gig management app.',
+  title: 'Ma Kamoney',
+  description: 'Smart Money Tracker for Working Women',
 };
 
 export default function RootLayout({

@@ -27,7 +27,7 @@ const expenseSchema = z.object({
   amount: z.coerce.number().positive({ message: 'Amount must be positive.' }),
   date: z.coerce.date(),
   category: z.string().min(1, { message: 'Category is required.' }),
-  tier: z.enum(['Tier 1 (Fixed)', 'Tier 2 (Discretionary)', 'Tier 3 (Investment/One-time)', 'Tier 4 (Buffer/Savings)']),
+  tier: z.string().min(1, { message: 'Category is required.' }),
   description: z.string().optional(),
 });
 
@@ -61,23 +61,10 @@ function ExpenseForm() {
       amount: '' as any,
       date: new Date(),
       category: '',
-      tier: 'Tier 2 (Discretionary)',
+      tier: '',
       description: '',
     },
   });
-  
-  const tier = form.watch('tier');
-
-  const categories = useMemo(() => {
-    if (!settings || !tier) return [];
-    switch (tier) {
-        case 'Tier 1 (Fixed)': return settings.expenseCategories.tier1;
-        case 'Tier 2 (Discretionary)': return settings.expenseCategories.tier2;
-        case 'Tier 3 (Investment/One-time)': return settings.expenseCategories.tier3;
-        case 'Tier 4 (Buffer/Savings)': return settings.expenseCategories.tier4;
-        default: return [];
-    }
-  }, [settings, tier]);
 
   async function onSubmit(values: z.infer<typeof expenseSchema>) {
     if (!user) {
@@ -89,13 +76,15 @@ function ExpenseForm() {
       await addExpense(user.uid, {
         ...values,
         date: values.date.toISOString(),
+        // Store the chosen category in both fields for backward-compat
+        tier: values.category,
       });
       toast({ title: 'Success', description: 'Expense has been logged.' });
       form.reset({
         amount: '' as any,
         date: new Date(),
         category: '',
-        tier: 'Tier 2 (Discretionary)',
+        tier: '',
         description: '',
       });
     } catch (error) {
@@ -134,31 +123,18 @@ function ExpenseForm() {
               </FormItem>
             )}
           />
-          <FormField control={form.control} name="tier" render={({ field }) => (
-            <FormItem>
-              <FormLabel>Expense Tier</FormLabel>
-              <Select onValueChange={field.onChange} value={field.value ?? 'Tier 2 (Discretionary)'}>
-                <FormControl><SelectTrigger><SelectValue placeholder="Select a tier" /></SelectTrigger></FormControl>
-                <SelectContent>
-                  <SelectItem value="Tier 1 (Fixed)">Tier 1 (Fixed)</SelectItem>
-                  <SelectItem value="Tier 2 (Discretionary)">Tier 2 (Discretionary)</SelectItem>
-                  <SelectItem value="Tier 3 (Investment/One-time)">Tier 3 (Investment/One-time)</SelectItem>
-                  <SelectItem value="Tier 4 (Buffer/Savings)">Tier 4 — Buffer & Savings Transfer</SelectItem>
-                </SelectContent>
-              </Select>
-              <FormMessage />
-            </FormItem>
-          )} />
-           <FormField control={form.control} name="category" render={({ field }) => (
-            <FormItem>
+          <FormField control={form.control} name="category" render={({ field }) => (
+            <FormItem className="md:col-span-2">
               <FormLabel>Category</FormLabel>
-              <Select onValueChange={field.onChange} value={field.value ?? ''} disabled={isLoadingSettings || !tier}>
-                <FormControl><SelectTrigger><SelectValue placeholder={isLoadingSettings ? "Loading..." : "Select a category"} /></SelectTrigger></FormControl>
+              <Select onValueChange={field.onChange} value={field.value ?? ''} disabled={isLoadingSettings}>
+                <FormControl><SelectTrigger><SelectValue placeholder={isLoadingSettings ? 'Loading...' : 'Select a category'} /></SelectTrigger></FormControl>
                 <SelectContent>
                   {isLoadingSettings ? (
                     <SelectItem value="loading" disabled>Loading categories...</SelectItem>
                   ) : (
-                    categories.map(cat => <SelectItem key={cat} value={cat}>{cat}</SelectItem>)
+                    (settings?.flatExpenseCategories ?? []).map(cat => (
+                      <SelectItem key={cat} value={cat}>{cat}</SelectItem>
+                    ))
                   )}
                 </SelectContent>
               </Select>

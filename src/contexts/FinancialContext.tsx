@@ -7,6 +7,7 @@ import { useAuthContext } from './AuthContext';
 import { sanitizeAmount, sanitizeDate, sanitizeString, sanitizeTier } from '@/lib/sanitizers';
 import { useToast } from '@/hooks/use-toast';
 import type { Expense, Income, Gig, Payment } from '@/types';
+import type { Business } from '@/types/business';
 
 const toExpense = (doc: QueryDocumentSnapshot<DocumentData>): Expense => {
   const data = doc.data();
@@ -33,6 +34,8 @@ const toIncome = (doc: QueryDocumentSnapshot<DocumentData>): Income => {
     notes: data.notes,
     linkedGigId: data.linkedGigId,
     linkedPaymentId: data.linkedPaymentId,
+    sourceType: data.sourceType,
+    category: data.category,
   };
 };
 
@@ -92,6 +95,7 @@ interface FinancialContextType {
   expenses: Expense[];
   income: Income[];
   gigs: Gig[];
+  businesses: Business[];
   clientCredits: Record<string, number>;
   isLoadingFinancials: boolean;
   totalExpenses: number;
@@ -99,6 +103,9 @@ interface FinancialContextType {
   tier2Total: number;
   tier3Total: number;
   pendingReceivables: number;
+  totalSalary: number;
+  totalTips: number;
+  totalBusinessRevenue: number;
   recordGigPayment: (gigId: string, gigName: string, amount: number, date: string, note?: string) => Promise<void>;
   allocateClientPayment: (clientName: string, totalReceived: number, allocations: PaymentAllocation[], date: string, note?: string, newCreditBalance?: number) => Promise<void>;
   toggleGigFaultStatus: (gigId: string, isCurrentlyFaulted: boolean) => Promise<void>;
@@ -121,8 +128,9 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [income, setIncome] = useState<Income[]>([]);
   const [gigs, setGigs] = useState<Gig[]>([]);
+  const [businesses, setBusinesses] = useState<Business[]>([]);
   const [clientCredits, setClientCredits] = useState<Record<string, number>>({});
-  const [loading, setLoading] = useState({ expenses: true, income: true, gigs: true, credits: true });
+  const [loading, setLoading] = useState({ expenses: true, income: true, gigs: true, businesses: true, credits: true });
 
   const isLoadingFinancials = useMemo(() => Object.values(loading).some(Boolean), [loading]);
 
@@ -139,6 +147,20 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
       .reduce((sum, gig) => sum + (gig.remainingBalance || 0), 0);
     return { totalExpenses: total, tier1Total: t1, tier2Total: t2, tier3Total: t3, pendingReceivables: receivables };
   }, [expenses, gigs]);
+
+  const { totalSalary, totalTips, totalBusinessRevenue } = useMemo(() => {
+    let salary = 0, tips = 0, businessRev = 0;
+    for (const i of income) {
+      if (i.sourceType === 'salary' || i.type === 'Salary') {
+        salary += i.amount;
+      } else if (i.sourceType === 'tips') {
+        tips += i.amount;
+      } else if (i.sourceType === 'business') {
+        businessRev += i.amount;
+      }
+    }
+    return { totalSalary: salary, totalTips: tips, totalBusinessRevenue: businessRev };
+  }, [income]);
 
   const allocateClientPayment = useCallback(async (
     clientName: string,
@@ -538,11 +560,11 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => {
     if (!user?.uid || !db) {
-      setExpenses([]); setIncome([]); setGigs([]); setClientCredits({});
-      setLoading({ expenses: false, income: false, gigs: false, credits: false });
+      setExpenses([]); setIncome([]); setGigs([]); setBusinesses([]); setClientCredits({});
+      setLoading({ expenses: false, income: false, gigs: false, businesses: false, credits: false });
       return;
     }
-    setLoading({ expenses: true, income: true, gigs: true, credits: true });
+    setLoading({ expenses: true, income: true, gigs: true, businesses: true, credits: true });
     
     const unsubExpenses = onSnapshot(collection(db, `users/${user.uid}/expenses`), (snap) => { setExpenses(snap.docs.map(toExpense)); setLoading(p=>({...p, expenses: false})); }, (err) => { console.error(err); setLoading(p=>({...p, expenses: false})); });
     const unsubIncome = onSnapshot(collection(db, `users/${user.uid}/income`), (snap) => { setIncome(snap.docs.map(toIncome)); setLoading(p=>({...p, income: false})); }, (err) => { console.error(err); setLoading(p=>({...p, income: false})); });
@@ -564,12 +586,33 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
         setLoading(p=>({...p, credits: false})); 
     });
 
-    return () => { unsubExpenses(); unsubIncome(); unsubGigs(); unsubCredits(); };
+    const unsubBusinesses = onSnapshot(collection(db, `users/${user.uid}/businesses`), (snap) => {
+      const bList = snap.docs.map(doc => {
+        const d = doc.data();
+        return {
+          id: doc.id,
+          userId: sanitizeString(d.userId),
+          name: sanitizeString(d.name),
+          category: sanitizeString(d.category),
+          description: sanitizeString(d.description),
+          isActive: d.isActive,
+          createdAt: d.createdAt?.toDate ? d.createdAt.toDate() : new Date(),
+        } as Business;
+      });
+      setBusinesses(bList);
+      setLoading(p=>({...p, businesses: false}));
+    }, (err) => {
+      console.error(err);
+      setLoading(p=>({...p, businesses: false}));
+    });
+
+    return () => { unsubExpenses(); unsubIncome(); unsubGigs(); unsubCredits(); unsubBusinesses(); };
   }, [user?.uid]);
 
   const value = useMemo(() => ({
-    expenses, income, gigs, clientCredits, isLoadingFinancials,
+    expenses, income, gigs, businesses, clientCredits, isLoadingFinancials,
     totalExpenses, tier1Total, tier2Total, tier3Total, pendingReceivables,
+    totalSalary, totalTips, totalBusinessRevenue,
     recordGigPayment, 
     allocateClientPayment,
     toggleGigFaultStatus, 
@@ -583,8 +626,9 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
     updateExpense,
     migrateGigPaymentLinks,
   }), [
-    expenses, income, gigs, clientCredits, isLoadingFinancials, 
+    expenses, income, gigs, businesses, clientCredits, isLoadingFinancials, 
     totalExpenses, tier1Total, tier2Total, tier3Total, pendingReceivables, 
+    totalSalary, totalTips, totalBusinessRevenue,
     recordGigPayment, allocateClientPayment, toggleGigFaultStatus, updateGig, deleteGig, updateGigPayment, deleteGigPayment,
     deleteIncome, updateIncome, deleteExpense, updateExpense, migrateGigPaymentLinks
   ]);

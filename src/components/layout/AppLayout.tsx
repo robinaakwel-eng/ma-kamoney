@@ -42,7 +42,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
             <Wallet className="h-5 w-5" />
           </div>
-          <h1 className="text-lg font-semibold text-white">Tight Budget 2.0</h1>
+          <h1 className="text-lg font-semibold text-white">Ma Kamoney</h1>
         </Link>
         <button
           onClick={() => setIsMenuOpen(false)}

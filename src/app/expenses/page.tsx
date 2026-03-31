@@ -16,7 +16,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { Loader2, AlertCircle } from 'lucide-react';
 import { isoToLocalDate } from '@/lib/dateUtils';
-import type { Expense, ExpenseTier } from '@/types';
+import type { Expense } from '@/types';
+import { useSettings } from '@/contexts/SettingsContext';
 import { SearchSortBar } from '@/components/ui/SearchSortBar';
 
 const formatUGX = (amount: number) => {
@@ -28,6 +29,7 @@ export default function ExpensesLedgerPage() {
     const { user, isLoading } = useAuthContext();
     const authRouter = useRouter();
     const { expenses, deleteExpense, updateExpense, isLoadingFinancials } = useFinancials();
+    const { settings } = useSettings();
 
     // URL State
     const searchParams = useSearchParams();
@@ -56,7 +58,7 @@ export default function ExpensesLedgerPage() {
     const [editAmount, setEditAmount] = useState('');
     const [editCategory, setEditCategory] = useState('');
     const [editDate, setEditDate] = useState('');
-    const [editTier, setEditTier] = useState<ExpenseTier>('Tier 2 (Discretionary)');
+    const [editTier, setEditTier] = useState('');
     const [editDescription, setEditDescription] = useState('');
     
     // Delete State
@@ -167,7 +169,7 @@ export default function ExpensesLedgerPage() {
         return <FullScreenLoader />;
     }
 
-    const getTierBadgeClass = (tier: ExpenseTier) => {
+    const getTierBadgeClass = (tier: string) => {
         switch (tier) {
             case 'Tier 1 (Fixed)': return 'bg-blue-500/20 text-blue-300 border-blue-500/30';
             case 'Tier 2 (Discretionary)': return 'bg-amber-500/20 text-amber-300 border-amber-500/30';
@@ -263,27 +265,22 @@ export default function ExpensesLedgerPage() {
                                             <Label htmlFor={`edit-amount-${entry.id}`}>Amount</Label>
                                             <Input id={`edit-amount-${entry.id}`} type="number" value={editAmount} onChange={(e) => setEditAmount(e.target.value)} />
                                         </div>
-                                         <div className="space-y-2">
+                                        <div className="space-y-2">
                                             <Label htmlFor={`edit-category-${entry.id}`}>Category</Label>
-                                            <Input id={`edit-category-${entry.id}`} value={editCategory} onChange={(e) => setEditCategory(e.target.value)} />
+                                            <Select value={editCategory} onValueChange={setEditCategory}>
+                                                <SelectTrigger id={`edit-category-${entry.id}`}>
+                                                    <SelectValue placeholder="Select a category" />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    {(settings?.flatExpenseCategories ?? []).map(cat => (
+                                                        <SelectItem key={cat} value={cat}>{cat}</SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
                                         </div>
                                         <div className="space-y-2">
                                             <Label htmlFor={`edit-date-${entry.id}`}>Date</Label>
                                             <Input id={`edit-date-${entry.id}`} type="date" value={editDate} onChange={(e) => setEditDate(e.target.value)} />
-                                        </div>
-                                        <div className="space-y-2">
-                                            <Label htmlFor={`edit-tier-${entry.id}`}>Expense Tier</Label>
-                                            <Select value={editTier} onValueChange={(v) => setEditTier(v as ExpenseTier)}>
-                                                <SelectTrigger id={`edit-tier-${entry.id}`}>
-                                                    <SelectValue placeholder="Select a tier" />
-                                                </SelectTrigger>
-                                                <SelectContent>
-                                                    <SelectItem value="Tier 1 (Fixed)">Tier 1 (Fixed)</SelectItem>
-                                                    <SelectItem value="Tier 2 (Discretionary)">Tier 2 (Discretionary)</SelectItem>
-                                                    <SelectItem value="Tier 3 (Investment/One-time)">Tier 3 (Investment/One-time)</SelectItem>
-                                                    <SelectItem value="Tier 4 (Buffer/Savings)">Tier 4 (Buffer/Savings)</SelectItem>
-                                                </SelectContent>
-                                            </Select>
                                         </div>
                                         <div className="space-y-2">
                                             <Label htmlFor={`edit-desc-${entry.id}`}>Description (Optional)</Label>

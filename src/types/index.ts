@@ -2,6 +2,7 @@
 'use client';
 import type { Timestamp } from 'firebase/firestore';
 
+// Kept for backward compatibility with existing MBM reporting components
 export type ExpenseTier = 'Tier 1 (Fixed)' | 'Tier 2 (Discretionary)' | 'Tier 3 (Investment/One-time)' | 'Tier 4 (Buffer/Savings)';
 
 export type Expense = {
@@ -11,10 +12,12 @@ export type Expense = {
   category: string;
   date: string; // ISO 8601 string
   description?: string;
-  tier: ExpenseTier;
+  tier: string; // Accepts legacy ExpenseTier values AND new free-form categories
   createdAt?: string; // ISO 8601 string
   updatedAt?: string; // ISO 8601 string
 };
+
+export type IncomeSourceType = 'salary' | 'tips' | 'business' | 'rental' | 'gig' | 'manual';
 
 export type Income = {
   id: string;
@@ -28,6 +31,8 @@ export type Income = {
   linkedPaymentId?: string;
   createdAt?: string; // ISO 8601 string
   updatedAt?: string; // ISO 8601 string
+  sourceType?: IncomeSourceType;
+  category?: string;
 };
 
 export type Payment = {
