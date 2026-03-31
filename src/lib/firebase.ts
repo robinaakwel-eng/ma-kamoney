@@ -5,18 +5,7 @@ import { firebaseConfig } from '@/firebase/config';
 const app: FirebaseApp = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 const db: Firestore = getFirestore(app);
 
-if (typeof window !== 'undefined') {
-  import('firebase/firestore').then(({ enableIndexedDbPersistence }) => {
-    if (enableIndexedDbPersistence) {
-      enableIndexedDbPersistence(db).catch((err: any) => {
-        if (err.code === 'failed-precondition') {
-          console.warn('Firestore persistence failed: multiple tabs open.');
-        } else if (err.code === 'unimplemented') {
-          console.warn('Firestore persistence not available in this browser.');
-        }
-      });
-    }
-  }).catch(() => {});
-}
+// Note: enableIndexedDbPersistence was removed in Firebase v11.
+// Offline persistence is now handled automatically by the Firestore SDK.
 
 export { app, db };

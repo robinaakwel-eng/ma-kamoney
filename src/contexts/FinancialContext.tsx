@@ -1,7 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, ReactNode, useMemo, useCallback } from 'react';
-import { collection, onSnapshot, Unsubscribe, DocumentData, QueryDocumentSnapshot, writeBatch, doc, arrayUnion, updateDoc, deleteDoc, query, where, getDocs } from 'firebase/firestore';
+import { collection, onSnapshot, Unsubscribe, DocumentData, QueryDocumentSnapshot, writeBatch, doc, arrayUnion, updateDoc, deleteDoc, query, where, getDocs, limit, orderBy } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuthContext } from './AuthContext';
 import { sanitizeAmount, sanitizeDate, sanitizeString, sanitizeTier } from '@/lib/sanitizers';
@@ -583,9 +583,13 @@ export const FinancialProvider = ({ children }: { children: ReactNode }) => {
     }
     setLoading({ expenses: true, income: true, gigs: true, businesses: true, credits: true });
     
-    const unsubExpenses = onSnapshot(collection(db, `users/${user.uid}/expenses`), (snap) => { setExpenses(snap.docs.map(toExpense)); setLoading(p=>({...p, expenses: false})); }, (err) => { console.error(err); setLoading(p=>({...p, expenses: false})); });
-    const unsubIncome = onSnapshot(collection(db, `users/${user.uid}/income`), (snap) => { setIncome(snap.docs.map(toIncome)); setLoading(p=>({...p, income: false})); }, (err) => { console.error(err); setLoading(p=>({...p, income: false})); });
-    const unsubGigs = onSnapshot(collection(db, `users/${user.uid}/gigs`), (snap) => { setGigs(snap.docs.map(toGig)); setLoading(p=>({...p, gigs: false})); }, (err) => { console.error(err); setLoading(p=>({...p, gigs: false})); });
+    const expensesQuery = query(collection(db, `users/${user.uid}/expenses`), orderBy('date', 'desc'), limit(500));
+    const incomeQuery   = query(collection(db, `users/${user.uid}/income`),   orderBy('date', 'desc'), limit(500));
+    const gigsQuery     = query(collection(db, `users/${user.uid}/gigs`),     orderBy('dueDate', 'desc'), limit(500));
+
+    const unsubExpenses = onSnapshot(expensesQuery, (snap) => { setExpenses(snap.docs.map(toExpense)); setLoading(p=>({...p, expenses: false})); }, (err) => { console.error(err); setLoading(p=>({...p, expenses: false})); });
+    const unsubIncome   = onSnapshot(incomeQuery,   (snap) => { setIncome(snap.docs.map(toIncome));   setLoading(p=>({...p, income: false}));   }, (err) => { console.error(err); setLoading(p=>({...p, income: false})); });
+    const unsubGigs     = onSnapshot(gigsQuery,     (snap) => { setGigs(snap.docs.map(toGig));         setLoading(p=>({...p, gigs: false}));     }, (err) => { console.error(err); setLoading(p=>({...p, gigs: false})); });
     
     const creditsQuery = query(collection(db, 'clientCredits'), where('userId', '==', user.uid));
     const unsubCredits = onSnapshot(creditsQuery, (snap) => {
